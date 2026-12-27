@@ -2,12 +2,12 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Panel de vida</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/estilos.css?v=2.8.0">
+  <link rel="stylesheet" href="css/estilos.css?v=2.8.1">
   <script>
     // El tema se pone antes de pintar, para que no parpadee
     try { const t = localStorage.getItem('panel2:tema'); if (t) document.documentElement.dataset.theme = JSON.parse(t); } catch (e) {}
@@ -168,8 +168,8 @@
       <fieldset class="opciones"><legend>Icono</legend><div class="opciones-fila" id="habito-iconos"></div></fieldset>
       <fieldset class="opciones"><legend>Color</legend><div class="opciones-fila" id="habito-colores"></div></fieldset>
       <fieldset class="opciones"><legend>Qué días toca</legend><div class="opciones-fila" id="habito-dias"></div></fieldset>
-      <p class="modal-error" id="habito-error" role="alert"></p>
       <div class="modal-botones">
+        <p class="modal-error" id="habito-error" role="alert"></p>
         <button type="button" class="boton boton-peligro" id="habito-borrar">Borrar</button>
         <button type="button" class="boton boton-suave" id="habito-cancelar">Cancelar</button>
         <button type="submit" class="boton boton-fuerte">Guardar</button>
@@ -184,8 +184,8 @@
       <label>Fecha<input name="fecha" type="date" required></label>
       <label>Tipo<select name="tipo" id="vence-tipo"></select></label>
       <label>Detalle (opcional)<input name="detalle" maxlength="140" placeholder="Se renueva solo por 412 €" autocomplete="off"></label>
-      <p class="modal-error" id="vence-error" role="alert"></p>
       <div class="modal-botones">
+        <p class="modal-error" id="vence-error" role="alert"></p>
         <button type="button" class="boton boton-peligro" id="vence-borrar">Borrar</button>
         <button type="button" class="boton boton-suave" id="vence-cancelar">Cancelar</button>
         <button type="submit" class="boton boton-fuerte">Guardar</button>
@@ -202,8 +202,8 @@
         <label>Mes<select name="mes" id="persona-mes"></select></label>
         <label>Año (opcional)<input name="anio" inputmode="numeric" maxlength="4" placeholder="1990" autocomplete="off"></label>
       </div>
-      <p class="modal-error" id="persona-error" role="alert"></p>
       <div class="modal-botones">
+        <p class="modal-error" id="persona-error" role="alert"></p>
         <button type="button" class="boton boton-peligro" id="persona-borrar">Borrar</button>
         <button type="button" class="boton boton-suave" id="persona-cancelar">Cancelar</button>
         <button type="submit" class="boton boton-fuerte">Guardar</button>
@@ -227,8 +227,8 @@
       </div>
       <label>Nota (opcional)<input name="desde" maxlength="60" placeholder="Empecé en 85 kg" autocomplete="off"></label>
       <fieldset class="opciones"><legend>Color</legend><div class="opciones-fila" data-colores></div></fieldset>
-      <p class="modal-error" id="objetivo-error" role="alert"></p>
       <div class="modal-botones">
+        <p class="modal-error" id="objetivo-error" role="alert"></p>
         <button type="button" class="boton boton-peligro" id="objetivo-borrar">Borrar</button>
         <button type="button" class="boton boton-suave" id="objetivo-cancelar">Cancelar</button>
         <button type="submit" class="boton boton-fuerte">Guardar</button>
@@ -246,8 +246,8 @@
       </div>
       <label>Nota (opcional)<input name="nota" maxlength="60" placeholder="Mayo de 2027" autocomplete="off"></label>
       <fieldset class="opciones"><legend>Color</legend><div class="opciones-fila" data-colores></div></fieldset>
-      <p class="modal-error" id="hucha-error" role="alert"></p>
       <div class="modal-botones">
+        <p class="modal-error" id="hucha-error" role="alert"></p>
         <button type="button" class="boton boton-peligro" id="hucha-borrar">Borrar</button>
         <button type="button" class="boton boton-suave" id="hucha-cancelar">Cancelar</button>
         <button type="submit" class="boton boton-fuerte">Guardar</button>
@@ -265,8 +265,8 @@
       </div>
       <label>Próximo cobro<input name="cobro" type="date" required></label>
       <fieldset class="opciones"><legend>Color</legend><div class="opciones-fila" data-colores></div></fieldset>
-      <p class="modal-error" id="suscripcion-error" role="alert"></p>
       <div class="modal-botones">
+        <p class="modal-error" id="suscripcion-error" role="alert"></p>
         <button type="button" class="boton boton-peligro" id="suscripcion-borrar">Borrar</button>
         <button type="button" class="boton boton-suave" id="suscripcion-cancelar">Cancelar</button>
         <button type="submit" class="boton boton-fuerte">Guardar</button>
@@ -285,14 +285,14 @@
 
   <div class="aviso" id="aviso" role="status" aria-live="polite"></div>
 
-  <script src="js/version.js?v=2.8.0"></script>
-  <script src="js/datos.js?v=2.8.0"></script>
-  <script src="js/calendario.js?v=2.8.0"></script>
+  <script src="js/version.js?v=2.8.1"></script>
+  <script src="js/datos.js?v=2.8.1"></script>
+  <script src="js/calendario.js?v=2.8.1"></script>
   <!-- Tus datos: solo están en este ordenador (carpeta datos/, fuera de Git). Si faltan, se ven los de ejemplo. -->
-  <script src="datos/mis-datos.js?v=2.8.0"></script>
-  <script src="datos/mi-calendario.js?v=2.8.0"></script>
-  <script src="js/google.js?v=2.8.0"></script>
-  <script src="js/graficos.js?v=2.8.0"></script>
-  <script src="js/app.js?v=2.8.0"></script>
+  <script src="datos/mis-datos.js?v=2.8.1"></script>
+  <script src="datos/mi-calendario.js?v=2.8.1"></script>
+  <script src="js/google.js?v=2.8.1"></script>
+  <script src="js/graficos.js?v=2.8.1"></script>
+  <script src="js/app.js?v=2.8.1"></script>
 </body>
 </html>

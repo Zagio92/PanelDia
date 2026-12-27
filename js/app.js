@@ -241,8 +241,41 @@
       borrar.hidden = !x;
       const datos = x ? v.alAbrir(x) : { color: Object.keys(COLORES)[lista.todos().length % Object.keys(COLORES).length], ...v.alNacer() };
       [...form.elements].forEach((c) => { if (!c.name) return; if (c.type === 'radio') c.checked = c.value === datos.color; else if (datos[c.name] !== undefined && datos[c.name] !== null) c.value = datos[c.name]; });
-      m.showModal();
+      abrirVentana(m, !!x);
     };
+  }
+
+  // Abre una ventana de datos. En pantallas táctiles, al editar no salta el teclado hasta que se toca un campo.
+  function abrirVentana(m, editando) {
+    const titulo = m.querySelector('h3'); // la ventana activa lo primero que admite el foco
+    if (editando && matchMedia('(pointer: coarse)').matches) titulo.tabIndex = -1; else titulo.removeAttribute('tabindex');
+    m.showModal();
+    m.scrollTop = 0;
+  }
+
+  // Con el teclado del móvil abierto, las ventanas se quedan en el hueco que deja libre.
+  // Android encoge la página él solo (interactive-widget, en index.html); el iPhone no, y aquí se mide.
+  function prepararTeclado() {
+    const vv = window.visualViewport, raiz = document.documentElement, alturas = {};
+    if (!vv) return;
+    let antes = false;
+    const medir = () => {
+      if (Math.abs(vv.scale - 1) > .01) return; // con zoom, las medidas no dicen nada del teclado
+      const total = alturas[innerWidth] = Math.max(alturas[innerWidth] || 0, innerHeight);
+      const abierto = total - vv.height > 150 && !!document.activeElement && document.activeElement.matches('input, textarea, select');
+      const tapado = Math.max(0, innerHeight - vv.height - vv.offsetTop);
+      raiz.classList.toggle('con-teclado', abierto);
+      if (abierto && innerHeight - vv.height > 50) {
+        raiz.style.setProperty('--hueco-arriba', `${vv.offsetTop}px`);
+        raiz.style.setProperty('--hueco-abajo', `${tapado}px`);
+        raiz.style.setProperty('--hueco-alto', `${vv.height}px`);
+      } else ['arriba', 'abajo', 'alto'].forEach((x) => raiz.style.removeProperty(`--hueco-${x}`));
+      if (abierto && !antes && document.activeElement.closest('.modal')) document.activeElement.scrollIntoView({ block: 'nearest' });
+      antes = abierto;
+    };
+    vv.addEventListener('resize', medir);
+    vv.addEventListener('scroll', medir);
+    medir();
   }
 
   // Pregunta antes de borrar. Devuelve true solo si se acepta.
@@ -813,7 +846,7 @@
     $('#vence-borrar').hidden = !v;
     $('#vence-tipo').innerHTML = tiposVence().map((t) => `<option value="${esc(t.id)}">${esc(t.nombre)}</option>`).join('');
     if (v) { form.elements.que.value = v.que; form.elements.fecha.value = v.fecha; form.elements.tipo.value = tipoVence(v.tipo).id; form.elements.detalle.value = v.detalle || ''; }
-    $('#modal-vence').showModal();
+    abrirVentana($('#modal-vence'), !!v);
   }
   function prepararVence() {
     const m = $('#modal-vence'), form = $('#form-vence');
@@ -1208,7 +1241,7 @@
     marcar('color', h ? h.color : 'verde');
     const dias = h ? diasHabito(h, iso(HOY)) : TODOS_LOS_DIAS;
     $$('[name="dia"]', form).forEach((x) => { x.checked = dias.includes(Number(x.value)); });
-    $('#modal-habito').showModal();
+    abrirVentana($('#modal-habito'), !!h);
   }
   function prepararHabito() {
     const m = $('#modal-habito'), form = $('#form-habito');
@@ -1364,7 +1397,7 @@
       if (p.cumple) { form.elements.mes.value = p.cumple.slice(0, 2); form.elements.dia.value = Number(p.cumple.slice(3)); }
       form.elements.anio.value = p.anio || '';
     }
-    $('#modal-persona').showModal();
+    abrirVentana($('#modal-persona'), !!p);
   }
   function prepararPersona() {
     const m = $('#modal-persona'), form = $('#form-persona'), error = $('#persona-error');
@@ -1514,6 +1547,7 @@
   pintarTodo();
   aplicarSecciones();
   prepararTema();
+  prepararTeclado();
   prepararModal();
   prepararAjustes();
   prepararGoogle();

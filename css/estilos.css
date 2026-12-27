@@ -519,7 +519,7 @@ button.hab-nombre { border: 0; background: none; padding: 0; text-align: left; b
 .modal input, .modal select { font: inherit; font-size: 15px; color: var(--texto); background: var(--tarjeta-2); border: 1px solid var(--borde-2); border-radius: 11px; padding: 10px 12px; outline: none; }
 .modal input:focus, .modal select:focus { border-color: var(--coral); }
 .modal-botones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
-.modal-botones .boton-peligro:first-child { margin-right: auto; }
+.modal-botones .boton-peligro:not(:last-child) { margin-right: auto; }
 .modal-error { color: var(--rojo); font-size: 13px; font-weight: 600; margin-bottom: 8px; }
 .modal-error:empty { display: none; }
 .confirmar-texto { color: var(--texto-2); margin-bottom: 18px; }
@@ -641,7 +641,13 @@ button.hab-nombre { border: 0; background: none; padding: 0; text-align: left; b
 .lateral { height: 100dvh; }
 .menu { min-height: 0; overflow-y: auto; scrollbar-width: none; }
 .menu-boton, .lateral-pie, .marca { flex: none; }
-.modal { max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; }
+/* --hueco-*: el sitio que deja libre el teclado del iPhone (lo mide app.js) */
+.modal { --lado: 22px; --pie: 22px; inset-block: var(--hueco-arriba, 0px) var(--hueco-abajo, 0px); max-height: calc(var(--hueco-alto, 100dvh) - 32px); overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 12px 96px; }
+.modal h3:focus { outline: none; }
+.modal:not(#modal-menu, #modal-ajustes) { padding-bottom: 0; } /* ese margen lo ponen los botones */
+/* Los botones, siempre a la vista aunque la ventana no quepa entera */
+.modal-botones:not(.ajustes-guardar) { position: sticky; z-index: 1; bottom: 0; flex-wrap: wrap; margin: 0 calc(var(--lado) * -1); padding: 10px var(--lado) var(--pie); background: var(--tarjeta); box-shadow: 0 -10px 10px -6px var(--tarjeta); }
+.modal-botones .modal-error { flex: 0 0 100%; margin: 0; }
 
 /* Con poca altura, el menú se aprieta */
 @media (min-width: 1321px) and (max-height: 860px) {
@@ -701,9 +707,11 @@ button.hab-nombre { border: 0; background: none; padding: 0; text-align: left; b
   .barra-movil .activo .ico { color: var(--coral); }
   .aviso { bottom: calc(84px + env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); }
 
-  .modal, .modal-ancho { width: 100%; max-width: none; margin: auto 0 0; border-radius: 24px 24px 0 0; border-width: 1px 0 0; padding: 20px 16px calc(18px + env(safe-area-inset-bottom)); max-height: 92dvh; }
+  .modal, .modal-ancho { width: 100%; max-width: none; margin: auto 0 0; border-radius: 24px 24px 0 0; border-width: 1px 0 0; --lado: 16px; --pie: calc(18px + env(safe-area-inset-bottom)); padding: 20px var(--lado) var(--pie); max-height: calc(var(--hueco-alto, 100dvh) * .92); }
   .modal-botones .boton { flex: 1; justify-content: center; }
-  .modal-botones .boton-peligro:first-child { margin-right: 0; }
+  .modal-botones .boton-peligro:not(:last-child) { margin-right: 0; }
+  .con-teclado .barra-movil { display: none; }
+  .con-teclado .modal { --pie: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
