@@ -1,4 +1,4 @@
-# Panel de vida para Android (2.6.0)
+# Panel de vida para Android (2.7.0)
 
 1. Descarga **PanelDeVida.apk** en el móvil y ábrela.
 2. Si Android avisa, permite instalar aplicaciones de ese origen.
