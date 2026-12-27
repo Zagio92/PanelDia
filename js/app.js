@@ -20,8 +20,8 @@
   const almacen = {
     leer(k, def) { try { const v = localStorage.getItem('panel2:' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } },
     guardar(k, v) { try { localStorage.setItem('panel2:' + k, JSON.stringify(v)); } catch (e) {} },
-    // Borra lo marcado y apuntado. Lo que se pone en Ajustes se conserva.
-    borrarTodo() { try { Object.keys(localStorage).filter((k) => k.startsWith('panel2:') && k !== 'panel2:ajustes' && k !== 'panel2:secciones' && k !== 'panel2:sinEjemplos').forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
+    // Borra lo marcado y apuntado. Los ajustes y la personalización se conservan.
+    borrarTodo() { const conservar = ['ajustes', 'secciones', 'nombres', 'orden', 'sinEjemplos', 'tema'].map((k) => 'panel2:' + k); try { Object.keys(localStorage).filter((k) => k.startsWith('panel2:') && !conservar.includes(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
   };
 
   // «Eliminar los datos de ejemplo» (Ajustes): vacía solo las partes que siguen siendo las de ejemplo.
@@ -111,12 +111,17 @@
     temaClaro: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.2M12 19.8V22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2 12h2.2M19.8 12H22M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>',
     ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     lapiz: '<path d="M15.5 4.5 19.5 8.5 9 19H5v-4L15.5 4.5Z"/>',
+    subir: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+    bajar: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+    asa: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="2.8"/>',
+    personalizar: '<rect x="3.5" y="3.5" width="7" height="9" rx="2"/><rect x="13.5" y="3.5" width="7" height="5" rx="2"/><rect x="13.5" y="11.5" width="7" height="9" rx="2"/><rect x="3.5" y="15.5" width="7" height="5" rx="2"/>',
     cerrar: '<path d="M6 6l12 12M18 6 6 18"/>',
     google: '<rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M9 14.5h6M12 11.5v6"/>',
   };
   const ico = (n, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] || ''}</svg>`;
 
-  const cabecera = (icono, titulo, extra = '') => `<header class="t-cabeza"><h2>${ico(icono)}<span>${titulo}</span></h2>${extra}</header>`;
+  // id = el de la sección. Si le has puesto otro nombre en el modo personalización, se usa ese.
+  const cabecera = (id, titulo, extra = '', cola = '') => `<header class="t-cabeza"><h2>${ico(id)}<span>${estado.nombres[id] ? esc(estado.nombres[id]) : titulo}${cola}</span></h2>${extra}</header>`;
   const chip = (txt, cls = '') => `<span class="chip ${cls}">${txt}</span>`;
 
   // ── Estado guardado ──────────────────────────────────────────────────
@@ -127,6 +132,8 @@
     nota: almacen.leer('nota', ''),
     vistaCal: almacen.leer('vistaCal', 'semana'),
     secciones: almacen.leer('secciones', {}) || {}, // { id: false } las apagadas
+    nombres: almacen.leer('nombres', {}) || {}, // { id: 'nombre puesto por ti' }
+    orden: almacen.leer('orden', []) || [], // ids en el orden elegido
   };
   const activa = (id) => estado.secciones[id] !== false;
 
@@ -271,7 +278,37 @@
     ['habitos', 'Hábitos', 'habitos'], ['salud', 'Salud', 'salud'], ['suscripciones', 'Suscripciones', 'suscripciones'], ['objetivos', 'Objetivos', 'objetivos'],
     ['gente', 'Gente que importa', 'gente'], ['ahorro', 'Huchas', 'ahorro'], ['datos', 'Tus datos', 'datos'], ['nota', 'Notas', 'nota'],
   ];
-  const seccionesActivas = () => SECCIONES.filter(([id]) => activa(id));
+  // En el orden elegido y con los nombres elegidos. Las que no están en la lista guardada van al final.
+  const seccionesOrdenadas = () => {
+    const puesto = (id) => { const i = estado.orden.indexOf(id); return i < 0 ? 100 + SECCIONES.findIndex((s) => s[0] === id) : i; };
+    return [...SECCIONES].sort((a, b) => puesto(a[0]) - puesto(b[0])).map(([id, txt, ic]) => [id, estado.nombres[id] || txt, ic, txt]);
+  };
+  const seccionesActivas = () => seccionesOrdenadas().filter(([id]) => activa(id));
+
+  // Ancho de cada tarjeta para que no queden huecos. En PC, 12 columnas; en tablet, 2.
+  const ANCHO = { hoy: 12, calendario: 12, vence: 4, dinero: 8, habitos: 7, salud: 5, suscripciones: 4, objetivos: 4, gente: 4, ahorro: 4, datos: 5, nota: 3 };
+  function repartir(ids, buscar) {
+    const filas = [];
+    ids.forEach((id) => {
+      const fila = filas[filas.length - 1];
+      if (fila && fila.reduce((s, x) => s + ANCHO[x], 0) + ANCHO[id] <= 12) fila.push(id); else filas.push([id]);
+    });
+    // Una tarjeta pequeña que se queda sola se junta con la última de la fila de arriba
+    const ultima = filas[filas.length - 1], previa = filas[filas.length - 2];
+    if (previa && previa.length > 2 && ultima.length === 1 && ANCHO[ultima[0]] < 7) ultima.unshift(previa.pop());
+    filas.forEach((fila) => {
+      const total = fila.reduce((s, x) => s + ANCHO[x], 0);
+      const anchos = fila.map((x) => Math.floor((ANCHO[x] * 12) / total));
+      for (let falta = 12 - anchos.reduce((s, x) => s + x, 0), i = 0; falta > 0; falta--, i++) anchos[i % anchos.length]++;
+      fila.forEach((id, i) => buscar(id).style.setProperty('--pc', anchos[i]));
+    });
+    for (let i = 0; i < ids.length; i++) {
+      const media = (id) => id && ANCHO[id] < 7;
+      const pareja = media(ids[i]) && media(ids[i + 1]);
+      buscar(ids[i]).style.setProperty('--tab', pareja ? 1 : 2);
+      if (pareja) buscar(ids[++i]).style.setProperty('--tab', 1);
+    }
+  }
   let seccionAbierta = 'hoy'; // la que se está viendo
   let vigia = null;
   function marcarAbierta(id) {
@@ -279,6 +316,7 @@
     $$('[data-seccion]').forEach((a) => a.classList.toggle('activo', a.dataset.seccion === id));
   }
   function irA(id) {
+    if (!$('#personalizar').hidden) personalizar(false);
     const s = document.getElementById(id);
     if (!s) return;
     history.replaceState(null, '', '#' + id);
@@ -287,20 +325,22 @@
   }
   function pintarMenu() {
     const activas = seccionesActivas();
-    $('#menu').innerHTML = activas.map(([id, txt, ic]) => `<a href="#${id}" data-seccion="${id}">${ico(ic)}<span>${txt}</span></a>`).join('');
+    $('#menu').innerHTML = activas.map(([id, txt, ic]) => `<a href="#${id}" data-seccion="${id}">${ico(ic)}<span>${esc(txt)}</span></a>`).join('');
     // Resalta la sección que estás viendo
     if (vigia) vigia.disconnect();
     vigia = new IntersectionObserver((ents) => { ents.forEach((en) => { if (en.isIntersecting) marcarAbierta(en.target.id); }); }, { rootMargin: '-35% 0px -60% 0px' });
     activas.forEach(([id]) => vigia.observe(document.getElementById(id)));
     marcarAbierta(seccionAbierta);
+    $$('#menu a').forEach((a) => a.addEventListener('click', (ev) => { ev.preventDefault(); irA(a.dataset.seccion); }));
   }
   // Enseña u oculta cada sección. Los datos no se tocan.
   function aplicarSecciones() {
-    SECCIONES.forEach(([id]) => { document.getElementById(id).hidden = !activa(id); });
+    seccionesOrdenadas().forEach(([id]) => { const s = document.getElementById(id); s.hidden = !activa(id); $('#rejilla').append(s); });
     const activas = seccionesActivas();
+    repartir(activas.map(([id]) => id), (id) => document.getElementById(id));
     $('#nada').hidden = activas.length > 0;
     $('#pie').hidden = !activas.length;
-    $('#rejilla').hidden = !activas.some(([id]) => id !== 'hoy');
+    $('#rejilla').hidden = !activas.length;
     $('#sync').hidden = !activa('calendario');
     pintarMenu();
   }
@@ -311,8 +351,89 @@
     aplicarSecciones();
     // Lo que se nombra en otras tarjetas también aparece o desaparece
     montarEventos(); pintarHoy(TIEMPO); pintarCalendario(); pintarSalud(); pintarDatos();
+    if (!$('#personalizar').hidden) personalizar(true);
     const primera = seccionesActivas()[0];
-    if (primera && (!si && eraAbierta || !activa(seccionAbierta))) irA(primera[0]);
+    if ($('#personalizar').hidden && primera && (!si && eraAbierta || !activa(seccionAbierta))) irA(primera[0]);
+  }
+
+  // ── Modo personalización: nombres y orden ────────────────────────────
+  // Mientras está abierto se ven fichas en lugar de tarjetas, con el mismo reparto que tendrá el panel.
+  function pintarFichas() {
+    const activas = seccionesActivas();
+    $('#fichas').innerHTML = activas.map(([id, txt, ic, original], i) => `<div class="ficha" data-ficha="${id}">
+      <button type="button" class="ficha-asa" title="Arrastrar" aria-label="Arrastrar ${esc(txt)}" tabindex="-1">${ico('asa')}</button>${ico(ic)}
+      <input value="${esc(txt)}" placeholder="${original}" maxlength="30" aria-label="Nombre de la sección ${original}" autocomplete="off">
+      <div class="ficha-mover"><button type="button" data-paso="-1" aria-label="Subir ${esc(txt)}" ${i ? '' : 'disabled'}>${ico('subir')}</button><button type="button" data-paso="1" aria-label="Bajar ${esc(txt)}" ${i < activas.length - 1 ? '' : 'disabled'}>${ico('bajar')}</button></div></div>`).join('');
+    repartir(activas.map(([id]) => id), (id) => $(`[data-ficha="${id}"]`));
+  }
+  // Pone una sección en el sitio de otra. Las apagadas conservan su lugar.
+  function moverSeccion(id, destino) {
+    const ids = seccionesOrdenadas().map((s) => s[0]);
+    const de = ids.indexOf(id), a = ids.indexOf(destino);
+    if (de < 0 || a < 0 || de === a) return;
+    ids.splice(de, 1); ids.splice(a, 0, id);
+    estado.orden = ids; almacen.guardar('orden', ids);
+    pintarFichas();
+  }
+  function personalizar(si) {
+    $('#personalizar').hidden = !si;
+    $('#pie').hidden = si;
+    if (si) { $('#rejilla').hidden = true; pintarFichas(); } else { pintarTodo(); aplicarSecciones(); }
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    (si ? $('#personalizar-listo') : $('#abrir-personalizar')).focus({ preventScroll: true });
+  }
+  function prepararPersonalizar() {
+    const caja = $('#fichas');
+    $('#abrir-personalizar').innerHTML = ico('personalizar') + 'Personalizar el panel';
+    $('#abrir-personalizar').addEventListener('click', () => personalizar(true));
+    $('#personalizar-listo').addEventListener('click', () => { personalizar(false); avisar('Panel personalizado'); });
+    $('#personalizar-original').addEventListener('click', async () => {
+      if (!await confirmar('¿Volver al original?', 'Las secciones recuperan su nombre y su orden de fábrica. Tus datos no cambian.', 'Volver al original')) return;
+      estado.nombres = {}; estado.orden = []; almacen.guardar('nombres', {}); almacen.guardar('orden', []);
+      pintarFichas(); pintarMenu();
+    });
+    caja.addEventListener('input', (ev) => {
+      const id = ev.target.closest('[data-ficha]').dataset.ficha;
+      const txt = ev.target.value.trim();
+      if (txt && txt !== ev.target.placeholder) estado.nombres[id] = txt; else delete estado.nombres[id];
+      almacen.guardar('nombres', estado.nombres); pintarMenu();
+    });
+    caja.addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-paso]');
+      if (!b) return;
+      const id = b.closest('[data-ficha]').dataset.ficha, paso = Number(b.dataset.paso);
+      const ids = seccionesActivas().map((s) => s[0]);
+      moverSeccion(id, ids[ids.indexOf(id) + paso]); pintarMenu();
+      const ficha = $(`[data-ficha="${id}"]`);
+      ficha.scrollIntoView({ block: 'nearest' });
+      ($(`[data-paso="${paso}"]:not(:disabled)`, ficha) || $('[data-paso]:not(:disabled)', ficha)).focus({ preventScroll: true });
+    });
+    // Arrastrar, con el ratón o con el dedo: la ficha ocupa el sitio de aquella donde la sueltas
+    let mueve = null, destino = null;
+    const soltar = (vale) => {
+      if (!mueve) return;
+      const id = mueve.dataset.ficha, a = destino && destino.dataset.ficha;
+      mueve.classList.remove('moviendo'); if (destino) destino.classList.remove('destino');
+      mueve = destino = null;
+      if (vale && a) { moverSeccion(id, a); pintarMenu(); }
+    };
+    caja.addEventListener('pointerdown', (ev) => {
+      const asa = ev.target.closest('.ficha-asa');
+      if (!asa || ev.button) return;
+      ev.preventDefault(); asa.setPointerCapture(ev.pointerId);
+      mueve = asa.closest('.ficha'); mueve.classList.add('moviendo');
+    });
+    caja.addEventListener('pointermove', (ev) => {
+      if (!mueve) return;
+      if (ev.clientY < 110) window.scrollBy({ top: -14, behavior: 'instant' }); else if (ev.clientY > innerHeight - 90) window.scrollBy({ top: 14, behavior: 'instant' });
+      const bajo = document.elementFromPoint(ev.clientX, ev.clientY);
+      const f = bajo && bajo.closest('.ficha');
+      if (destino && destino !== f) destino.classList.remove('destino');
+      destino = f && f !== mueve ? f : null;
+      if (destino) destino.classList.add('destino');
+    });
+    caja.addEventListener('pointerup', () => soltar(true));
+    caja.addEventListener('pointercancel', () => soltar(false));
   }
 
   function pintarLateral() {
@@ -568,7 +689,7 @@
     const cats = D.categorias.map((c) => ({ ...c, gastado: gastos.filter((g) => g.categoria === c.id).reduce((s2, g) => s2 + g.importe, 0) }));
     const ultimos = gastos.slice(-4).reverse();
 
-    el.innerHTML = cabecera('dinero', `Dinero · ${MESES[HOY.getMonth()]}`, `<button class="boton boton-fuerte" id="boton-gasto">${ico('mas')}Gasto</button>`) + `
+    el.innerHTML = cabecera('dinero', 'Dinero', `<button class="boton boton-fuerte" id="boton-gasto">${ico('mas')}Gasto</button>`, ` · ${MESES[HOY.getMonth()]}`) + `
       <div class="dinero-cima">
         <div class="dinero-grande">
           <p><strong data-contar="${total}" data-formato="eur">${eur(total)}</strong><span>${hay ? 'de ' + eur(D.presupuesto) : 'este mes'}</span></p>
@@ -634,7 +755,7 @@
     const abrir = (aSecciones) => {
       limpiar();
       elegida = actual();
-      $('#interruptores').innerHTML = SECCIONES.map(([id, txt, ic]) => `<label class="interruptor"><span>${ico(ic)}${txt}</span><input type="checkbox" role="switch" data-interruptor="${id}" ${activa(id) ? 'checked' : ''}></label>`).join('');
+      $('#interruptores').innerHTML = seccionesOrdenadas().map(([id, txt, ic]) => `<label class="interruptor"><span>${ico(ic)}${esc(txt)}</span><input type="checkbox" role="switch" data-interruptor="${id}" ${activa(id) ? 'checked' : ''}></label>`).join('');
       form.elements.nombre.value = P.persona.nombre;
       campo.value = P.persona.ciudad;
       m.showModal();
@@ -880,9 +1001,9 @@
   function pintarObjetivos() {
     const el = $('#objetivos');
     const inicioAno = new Date(HOY.getFullYear(), 0, 1);
-    if (!P.objetivos.length) { el.innerHTML = cabecera('objetivos', `Objetivos ${HOY.getFullYear()}`) + sinDatos('mis objetivos del año'); return; }
+    if (!P.objetivos.length) { el.innerHTML = cabecera('objetivos', 'Objetivos', '', ` ${HOY.getFullYear()}`) + sinDatos('mis objetivos del año'); return; }
     const ritmo = (HOY - inicioAno) / (new Date(HOY.getFullYear() + 1, 0, 1) - inicioAno);
-    el.innerHTML = cabecera('objetivos', `Objetivos ${HOY.getFullYear()}`, chip(`<i class="marca-ritmo"></i>dónde deberías ir hoy`)) +
+    el.innerHTML = cabecera('objetivos', 'Objetivos', chip(`<i class="marca-ritmo"></i>dónde deberías ir hoy`), ` ${HOY.getFullYear()}`) +
       `<ul class="obj-lista">${P.objetivos.map((o, i) => {
         const p = o.hecho / o.meta;
         const debe = o.meta * ritmo;
@@ -1072,9 +1193,10 @@
   prepararHabito();
   prepararPersona();
   prepararVence();
+  prepararPersonalizar();
   if (P.misDatos || SIN_EJEMPLOS) $('#restablecer').textContent = 'Borrar lo que he marcado y apuntado';
   $('#restablecer').addEventListener('click', async () => {
-    if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en vencimientos, hábitos y cumpleaños. Lo que has puesto en Ajustes se conserva. No se puede deshacer.', 'Borrar todo')) return;
+    if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en vencimientos, hábitos y cumpleaños. Tus ajustes y la personalización se conservan. No se puede deshacer.', 'Borrar todo')) return;
     almacen.borrarTodo(); location.reload();
   });
   // Si la dirección apunta a una sección apagada, va a la primera encendida

@@ -11,6 +11,7 @@ Doble clic en `index.html`. No hay que instalar nada.
 - Añadir un gasto con **+ Gasto**.
 - Ver el calendario por semana o por mes.
 - En **Ajustes** (en el menú), poner tu nombre y tu ciudad, y encender o apagar secciones. Al apagar una, sus datos no se borran. Ahí también puedes eliminar los datos de ejemplo.
+- Con **Personalizar el panel** (al final de la página), cambiar el nombre de cada sección y moverla de sitio.
 - Cambiar entre modo oscuro y claro (botón junto a tu nombre).
 
 Todo se guarda en tu navegador. **Restablecer los datos de ejemplo** (abajo del todo) lo deja como al principio.

@@ -34,15 +34,28 @@
 
   <main class="principal">
     <div class="version-nueva" id="version-nueva" role="status" hidden></div>
-    <section class="hero tarjeta" id="hoy" aria-label="Hoy"></section>
-
     <section class="nada" id="nada" hidden>
       <h2>Todo apagado</h2>
       <p>No hay ninguna sección activa. Tus datos siguen guardados.</p>
       <button class="boton boton-fuerte" id="nada-ajustes">Abrir Ajustes</button>
     </section>
 
+    <section class="personalizar" id="personalizar" aria-labelledby="personalizar-titulo" hidden>
+      <div class="personalizar-barra">
+        <div>
+          <h2 id="personalizar-titulo">Personaliza tu panel</h2>
+          <p>Cambia el nombre de cada sección y arrástrala por los puntos, o muévela con las flechas.</p>
+        </div>
+        <div class="t-acciones">
+          <button class="boton boton-suave" id="personalizar-original">Volver al original</button>
+          <button class="boton boton-fuerte" id="personalizar-listo">Listo</button>
+        </div>
+      </div>
+      <div class="rejilla" id="fichas"></div>
+    </section>
+
     <div class="rejilla" id="rejilla">
+      <section class="hero tarjeta" id="hoy" aria-label="Hoy"></section>
       <section class="tarjeta t-calendario" id="calendario"></section>
       <section class="tarjeta t-vence" id="vence"></section>
 
@@ -62,6 +75,7 @@
 
     <footer class="pie" id="pie">
       <span>Hecho con Claude Code · Tus datos se quedan en tu ordenador</span>
+      <button class="boton boton-suave" id="abrir-personalizar"></button>
       <div class="pie-botones">
         <button class="enlace" id="abrir-ajustes">Ajustes</button>
         <button class="enlace" id="restablecer">Restablecer los datos de ejemplo</button>
