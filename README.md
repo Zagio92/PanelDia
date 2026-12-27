@@ -18,3 +18,5 @@ Abre la carpeta en Claude Code y dile: **«actualiza el panel»**. Necesita una 
 
 ## Tus datos
 Todo lo que ves son datos de ejemplo. Dile a Claude Code: «Vamos a cambiar los datos de ejemplo por los míos. Pregúntame uno a uno».
+
+Los tuyos se guardan en la carpeta `datos/`, que se queda en tu ordenador y no se sube a GitHub. Haz una copia de esa carpeta de vez en cuando.

@@ -1,6 +1,7 @@
-// Tu agenda.
-// Este archivo lo reescribe Claude Code cuando le dices «actualiza el panel»: lee tu calendario (conector de
-// Google Calendar, conector de Microsoft 365 o un enlace iCal) y deja aquí los eventos de los próximos 30 días.
+// Agenda de ejemplo. Este archivo se publica en GitHub: aquí nunca va una cita real.
+// Cuando le dices «actualiza el panel», Claude Code lee tu calendario (conector de Google Calendar, conector de
+// Microsoft 365 o un enlace iCal) y deja los eventos de los próximos 30 días en datos/mi-calendario.js, que solo
+// está en tu ordenador, tiene este mismo formato y sustituye a este.
 //
 // Formato de cada evento:
 //   { titulo: 'Dentista', calendario: 'salud', inicio: '2026-11-17T10:00', fin: '2026-11-17T10:45', lugar: 'Clínica Sanz' }

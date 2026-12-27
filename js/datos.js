@@ -1,6 +1,8 @@
 // Datos de ejemplo del panel.
 // Se generan a partir de la fecha de hoy, así que el panel siempre parece al día.
-// Para usar los tuyos, dile a Claude Code: «cambia los datos de ejemplo por los míos».
+// Este archivo se publica en GitHub: aquí nunca va un dato personal.
+// Los tuyos van en datos/mis-datos.js, que solo está en tu ordenador y sustituye a estos apartado por apartado.
+// Para ponerlos, dile a Claude Code: «cambia los datos de ejemplo por los míos».
 window.PANEL = window.PANEL || {};
 
 (function () {

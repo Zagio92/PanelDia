@@ -147,6 +147,8 @@
   }
 
   // ── Menú lateral ─────────────────────────────────────────────────────
+  $('#usuario-nombre').textContent = P.persona.nombre;
+  $('#avatar').textContent = P.persona.nombre.charAt(0).toUpperCase();
   const SECCIONES = [
     ['hoy', 'Hoy', 'hoy'], ['calendario', 'Calendario', 'calendario'], ['vence', 'Lo que vence', 'vence'], ['dinero', 'Dinero', 'dinero'],
     ['habitos', 'Hábitos', 'habitos'], ['salud', 'Salud', 'salud'], ['objetivos', 'Objetivos', 'objetivos'], ['gente', 'Gente', 'gente'],
@@ -650,7 +652,11 @@
   pintarTodo();
   prepararTema();
   prepararModal();
-  $('#restablecer').addEventListener('click', () => { almacen.borrarTodo(); location.reload(); });
+  if (P.misDatos) $('#restablecer').textContent = 'Borrar lo que he marcado y apuntado';
+  $('#restablecer').addEventListener('click', () => {
+    if (P.misDatos && !confirm('Se borrará lo que has marcado, los gastos que has añadido y tu nota. No se puede deshacer. ¿Seguro?')) return;
+    almacen.borrarTodo(); location.reload();
+  });
   requestAnimationFrame(() => { document.body.classList.add('listo'); animarEntrada(); });
   if (!TIEMPO) cargarTiempo().then((t) => { TIEMPO = t; pintarHoy(t); $('#hoy').classList.add('visto'); });
 })();
