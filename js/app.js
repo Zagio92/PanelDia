@@ -146,6 +146,27 @@
     }
   }
 
+  // ── ¿Hay una versión nueva? ──────────────────────────────────────────
+  // Solo lee el número publicado en GitHub: no envía datos ni ejecuta lo que descarga. Si falla, no dice nada.
+  const URL_VERSION = 'https://raw.githubusercontent.com/Zagio92/PanelDia/main/js/version.js';
+  const esMayor = (a, b) => {
+    const x = a.split('.').map(Number); const y = b.split('.').map(Number);
+    for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
+    return false;
+  };
+  async function comprobarVersion() {
+    const ctl = new AbortController(); const reloj = setTimeout(() => ctl.abort(), 4000);
+    try {
+      const r = await fetch(URL_VERSION, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal });
+      if (!r.ok) return;
+      const m = (await r.text()).match(/^PANEL\.version = '(\d{1,4}\.\d{1,4}\.\d{1,4})';\s*$/m);
+      if (!m || !esMayor(m[1], P.version)) return;
+      const el = $('#version-nueva');
+      el.textContent = `Hay una versión nueva (${m[1]}). Dile a Claude: «actualiza la versión»`;
+      el.hidden = false;
+    } catch (e) { /* sin conexión: no pasa nada */ } finally { clearTimeout(reloj); }
+  }
+
   // ── Menú lateral ─────────────────────────────────────────────────────
   $('#usuario-nombre').textContent = P.persona.nombre;
   $('#avatar').textContent = P.persona.nombre.charAt(0).toUpperCase();
@@ -658,5 +679,6 @@
     almacen.borrarTodo(); location.reload();
   });
   requestAnimationFrame(() => { document.body.classList.add('listo'); animarEntrada(); });
+  comprobarVersion();
   if (!TIEMPO) cargarTiempo().then((t) => { TIEMPO = t; pintarHoy(t); $('#hoy').classList.add('visto'); });
 })();

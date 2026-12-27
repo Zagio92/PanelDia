@@ -12,6 +12,7 @@ Para mí. No soy programador: explícame cada cambio en una frase y sin jerga.
 - `datos/mi-calendario.js`: mi agenda de verdad (ver «Actualiza el panel»).
 - `js/graficos.js`: los gráficos, dibujados a mano en SVG (sin librerías).
 - `js/app.js`: pinta cada tarjeta y responde a los clics. Lo que marco se guarda en el navegador (localStorage).
+- `js/version.js`: el número de versión. El panel lo compara con el publicado en GitHub y avisa si hay uno mayor.
 - `css/estilos.css`: el diseño. Colores en variables al principio, con modo oscuro y claro.
 - `datos/`: lo privado. Además de esos dos archivos, los que te dejo para que los leas (movimientos del banco, exportación de salud, pólizas…). Está en `.gitignore`: no se sube a Git.
 
@@ -23,11 +24,19 @@ Cuando te lo diga, mete en `datos/mi-calendario.js` (con el mismo formato que `j
 
 Solo título, hora, lugar y calendario: nada de descripciones, enlaces ni invitados. Pon cada evento en el calendario que mejor le encaje (trabajo, familia, personal, salud, casa, cumples) y dime en una frase cuántos has metido.
 
+## «Actualiza la versión»
+Cuando te lo diga, trae la última versión del programa desde GitHub (https://github.com/Zagio92/PanelDia):
+1. Mira `git status`. Si hay cambios sin guardar, para y dímelo.
+2. Ejecuta `git pull --ff-only origin main`. Si falla, para y dímelo: no fuerces nada.
+3. No toques la carpeta `datos/`.
+4. Dime en una frase qué versión tengo ahora y qué ha cambiado.
+
 ## Reglas
+- Cada vez que publiques una versión nueva en GitHub, sube el número de `js/version.js`.
 - **El repositorio de GitHub es público.** Mis datos personales van solo en `datos/`, nunca en ningún archivo que se suba. Antes de cada push, comprueba que no va ninguno.
 - Antes de un cambio grande, **primero el plan** y espera a que te diga que sí.
 - **Un cambio cada vez.** Cuando funcione, guárdalo con un commit de Git con un mensaje en español.
 - Compruébalo en el navegador (portátil y móvil) antes de decirme que está.
 - Nada de librerías ni servidores salvo que te lo pida.
 - Todo en español de España: fechas y euros en formato español (1.284 €, 13 de noviembre).
-- El panel no envía mis datos a ningún sitio. Lo único que sale a internet es la ciudad, para el tiempo (Open-Meteo, sin cuenta).
+- El panel no envía mis datos a ningún sitio. A internet solo salen tres consultas: la ciudad, para el tiempo (Open-Meteo, sin cuenta); los tipos de letra (Google Fonts); y el número de la última versión (GitHub).
