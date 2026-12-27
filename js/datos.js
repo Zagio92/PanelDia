@@ -140,13 +140,15 @@ window.PANEL = window.PANEL || {};
     { nombre: 'Bajar a 78 kg', hecho: 4.6, meta: 7, unidad: 'kg', color: 'violeta', desde: 'Empecé en 85 kg' },
   ];
 
-  // ── Gente que importa ──────────────────────────────────────────────────
+  // ── Gente que importa: cumpleaños ──────────────────────────────────────
+  // cumple: 'MM-DD'. anio es opcional: si está, el panel dice cuántos cumple.
+  const cumple = (n) => iso(dia(n)).slice(5);
   PANEL.gente = [
-    { id: 'mama', nombre: 'Mamá', cada: 3, ultima: iso(dia(-2)), color: '#FF8A65' },
-    { id: 'abuela', nombre: 'Abuela Carmen', cada: 7, ultima: iso(dia(-12)), color: '#B39DFF' },
-    { id: 'dani', nombre: 'Dani', cada: 14, ultima: iso(dia(-5)), color: '#6E9BFF' },
-    { id: 'laura', nombre: 'Laura', cada: 14, ultima: iso(dia(-20)), color: '#3DD68C' },
-    { id: 'javi', nombre: 'Javi', cada: 30, ultima: iso(dia(-41)), color: '#FFC24B' },
+    { id: 'laura', nombre: 'Laura', cumple: cumple(6), anio: 1992, color: '#3DD68C' },
+    { id: 'papa', nombre: 'Papá', cumple: cumple(15), anio: 1958, color: '#4FD1E8' },
+    { id: 'dani', nombre: 'Dani', cumple: cumple(24), color: '#6E9BFF' },
+    { id: 'mama', nombre: 'Mamá', cumple: cumple(74), anio: 1961, color: '#FF8A65' },
+    { id: 'abuela', nombre: 'Abuela Carmen', cumple: cumple(131), anio: 1938, color: '#B39DFF' },
   ];
 
   function fechaCorta(d) {

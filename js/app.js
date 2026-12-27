@@ -105,7 +105,6 @@
     habitos: almacen.leer('habitos', {}), // { idHabito: { fecha: 1|0 } } cambios sobre los datos de ejemplo
     vence: almacen.leer('vence', {}), // { id: true }
     gastos: almacen.leer('gastos', []),
-    gente: almacen.leer('gente', {}), // { id: 'YYYY-MM-DD' }
     nota: almacen.leer('nota', ''),
     vistaCal: almacen.leer('vistaCal', 'semana'),
   };
@@ -134,6 +133,18 @@
   }
   const HABITOS = listaEditable('habitosLista', P.habitos || []);
 
+  // Personas y cumpleaños. De los registros antiguos solo se leen el nombre y la fecha de cumpleaños: el resto se ignora.
+  const sinAcentos = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const leerCumple = (s) => { const m = /^(?:\d{4}-)?(\d{2})-(\d{2})$/.exec(String(s || '')); return m && m[1] >= '01' && m[1] <= '12' && m[2] >= '01' && Number(m[2]) <= new Date(2024, Number(m[1]), 0).getDate() ? `${m[1]}-${m[2]}` : null; };
+  const leerAnio = (s) => { const n = Number(s); return Number.isInteger(n) && n >= 1900 && n <= HOY.getFullYear() ? n : null; };
+  const PERSONAS = listaEditable('personas', (P.gente || []).filter((p) => p && p.nombre).map((p) => ({
+    id: p.id || sinAcentos(p.nombre), nombre: String(p.nombre), color: p.color || 'rosa', cumple: leerCumple(p.cumple),
+    anio: leerAnio(p.anio) || (/^\d{4}-/.test(p.cumple || '') ? leerAnio(p.cumple.slice(0, 4)) : null),
+  })));
+  // El 29 de febrero se celebra el 28 los años que no son bisiestos
+  const cumpleEn = (p, anio) => { const [m, d] = p.cumple.split('-').map(Number); return new Date(anio, m - 1, Math.min(d, new Date(anio, m, 0).getDate())); };
+  const proximoCumple = (p) => { let a = HOY.getFullYear(); if (cumpleEn(p, a) < HOY) a++; return { fecha: cumpleEn(p, a), edad: p.anio ? a - p.anio : null }; };
+
   // Pregunta antes de borrar. Devuelve true solo si se acepta.
   function confirmar(titulo, texto, boton) {
     const m = $('#modal-confirmar');
@@ -153,8 +164,21 @@
   const CAL = P.calendario;
   const NOMBRE_CAL = {google: 'Google Calendar', outlook: 'Outlook', ical: 'Tu calendario'}[CAL.fuente] || 'Google Calendar';
   const colorCal = (id) => colorVar((CAL.calendarios.find((c) => c.id === id) || {}).color);
-  const eventos = CAL.eventos.map((e) => ({ ...e, ini: desdeIso(e.inicio), fin: e.fin ? desdeIso(e.fin) : null }))
-    .sort((a, b) => a.ini - b.ini);
+  const delCalendario = CAL.eventos.map((e) => ({ ...e, ini: desdeIso(e.inicio), fin: e.fin ? desdeIso(e.fin) : null }));
+  const nombreCumple = (t) => String(t).replace(/^cumple(años)?\s+(de\s+)?/i, '').trim() || String(t);
+  // Cumpleaños del calendario que no están ya en «Gente que importa»
+  const cumplesDelCalendario = () => {
+    const ya = new Set(PERSONAS.todos().filter((p) => p.cumple).map((p) => sinAcentos(p.nombre) + p.cumple));
+    return delCalendario.filter((e) => e.calendario === 'cumples' && !ya.has(sinAcentos(nombreCumple(e.titulo)) + iso(e.ini).slice(5)));
+  };
+  // La agenda que se pinta: el calendario más los cumpleaños de «Gente que importa»
+  let eventos = [];
+  function montarEventos() {
+    const a = HOY.getFullYear();
+    const deGente = PERSONAS.todos().filter((p) => p.cumple).flatMap((p) => [a - 1, a, a + 1].map((x) => ({ titulo: 'Cumple de ' + p.nombre, calendario: 'cumples', ini: cumpleEn(p, x), fin: null, todoElDia: true })));
+    eventos = [...delCalendario.filter((e) => e.calendario !== 'cumples'), ...cumplesDelCalendario(), ...deGente].sort((x, y) => x.ini - y.ini);
+  }
+  montarEventos();
   const eventosDe = (d) => eventos.filter((e) => iso(e.ini) === iso(d));
   const deHoy = eventosDe(HOY).filter((e) => !e.todoElDia);
 
@@ -376,7 +400,7 @@
       const cumple = evs.find((e) => e.calendario === 'cumples');
       celdas.push(`<div class="mes-dia ${fuera ? 'fuera' : ''} ${iso(d) === iso(HOY) ? 'hoy' : ''} ${d < HOY ? 'pasado' : ''}">
         <strong>${d.getDate()}</strong>
-        ${cumple ? `<span class="mes-cumple">${ico('regalo')}${esc(cumple.titulo.replace('Cumple de ', ''))}</span>` : ''}
+        ${cumple ? `<span class="mes-cumple">${ico('regalo')}${esc(nombreCumple(cumple.titulo))}</span>` : ''}
         <span class="mes-puntos">${evs.filter((e) => !e.todoElDia).slice(0, 5).map((e) => `<i style="background:${colorCal(e.calendario)}"></i>`).join('')}</span>
       </div>`);
     }
@@ -748,29 +772,72 @@
       }).join('')}</ul>`;
   }
 
-  // ── Gente que importa ────────────────────────────────────────────────
-  const ultimaVez = (g) => desdeIso(estado.gente[g.id] || g.ultima);
+  // ── Gente que importa: cumpleaños ────────────────────────────────────
   function pintarGente() {
     const el = $('#gente');
-    const cumples = eventos.filter((e) => e.calendario === 'cumples' && e.ini >= HOY).slice(0, 3);
-    const lista = [...P.gente].sort((a, b) => (diasEntre(ultimaVez(b), HOY) - b.cada) - (diasEntre(ultimaVez(a), HOY) - a.cada));
-    const toca = lista.filter((g) => diasEntre(ultimaVez(g), HOY) > g.cada).length;
-    const cada = (n) => n === 1 ? 'Cada día' : n === 7 ? 'Cada semana' : n === 14 ? 'Cada 2 semanas' : n === 30 ? 'Cada mes' : `Cada ${n} días`;
-    el.innerHTML = cabecera('gente', 'Gente que importa', chip(toca ? `${toca} por llamar` : 'Al día', toca ? 'chip-aviso' : 'chip-bien')) + `
-      <ul class="gente-lista">${lista.map((g, i) => {
-        const n = diasEntre(ultimaVez(g), HOY);
-        const tarde = n > g.cada;
-        return `<li style="--i:${i}"><span class="avatar-g" style="--c:${g.color}">${esc(g.nombre[0])}</span>
-          <div><b>${esc(g.nombre)}</b><small>${cada(g.cada)}</small></div>
-          <span class="gente-cuando ${tarde ? 'tarde' : ''}">${n === 0 ? 'Hoy' : n === 1 ? 'Ayer' : `Hace ${n} días`}</span>
-          <button class="boton-llamar ${n === 0 ? 'si' : ''}" data-id="${g.id}" aria-label="Ya he hablado con ${esc(g.nombre)}">${ico(n === 0 ? 'check' : 'telefono')}</button></li>`;
-      }).join('')}</ul>
-      <div class="cumples"><h3>${ico('regalo')}Próximos cumpleaños</h3>${cumples.map((c) => `<span>${esc(c.titulo.replace('Cumple de ', ''))} <b>${cuando(diasEntre(HOY, c.ini))}</b></span>`).join('')}</div>`;
-    $$('.boton-llamar', el).forEach((b) => b.addEventListener('click', () => {
-      estado.gente[b.dataset.id] = iso(HOY); almacen.guardar('gente', estado.gente);
-      pintarGente(); pintarDatos();
-      avisar('Apuntado: habéis hablado hoy');
-    }));
+    const boton = `<button class="boton boton-fuerte" data-nueva-persona>${ico('mas')}Cumpleaños</button>`;
+    const lista = [
+      ...PERSONAS.todos().map((p) => ({ id: p.id, nombre: p.nombre, color: p.color, ...(p.cumple ? proximoCumple(p) : {}) })),
+      ...cumplesDelCalendario().filter((e) => e.ini >= HOY).filter((e, i, t) => t.findIndex((x) => sinAcentos(x.titulo) === sinAcentos(e.titulo)) === i)
+        .map((e) => ({ nombre: nombreCumple(e.titulo), color: 'rosa', fecha: e.ini, calendario: true })),
+    ].sort((a, b) => (a.fecha || Infinity) - (b.fecha || Infinity));
+    const pronto = lista.filter((x) => x.fecha && diasEntre(HOY, x.fecha) <= 30).length;
+    el.innerHTML = cabecera('gente', 'Gente que importa', `<div class="t-acciones">${pronto ? chip(`${pronto} en 30 días`) : ''}${boton}</div>`) + (lista.length ? `
+      <ul class="gente-lista">${lista.map((x, i) => {
+        const n = x.fecha ? diasEntre(HOY, x.fecha) : null;
+        const detalle = x.fecha ? `${cap(DIAS[x.fecha.getDay()])}, ${fechaCorta(x.fecha)}${x.edad > 0 ? ` · cumple ${x.edad}` : ''}${x.calendario ? ' · de tu calendario' : ''}` : 'Sin fecha: edítalo para ponerla';
+        return `<li style="--i:${i}"><span class="avatar-g" style="--c:${colorVar(x.color)}">${esc([...x.nombre][0].toUpperCase())}</span>
+          <div><b>${esc(x.nombre)}</b><small>${detalle}</small></div>
+          <span class="gente-cuando ${n !== null && n <= 7 ? 'pronto' : ''}">${n === null ? '' : cap(cuando(n))}</span>
+          ${x.calendario ? '' : `<button class="boton-editar" data-editar="${esc(x.id)}" aria-label="Editar el cumpleaños de ${esc(x.nombre)}">${ico('lapiz')}</button>`}</li>`;
+      }).join('')}</ul>` : '<div class="vacio-tarjeta"><p>Aún no hay cumpleaños. Añade el primero y te avisaré una semana antes.</p></div>');
+    $('[data-nueva-persona]', el).addEventListener('click', () => abrirPersona());
+    $$('[data-editar]', el).forEach((b) => b.addEventListener('click', () => abrirPersona(b.dataset.editar)));
+  }
+
+  // Ventana para añadir o editar un cumpleaños
+  const COLORES_GENTE = ['#3DD68C', '#6E9BFF', '#FF8A65', '#B39DFF', '#FFC24B', '#4FD1E8', '#FF6FA5'];
+  let personaAbierta = null; // id de la que se edita, o null si es nueva
+  function abrirPersona(id = null) {
+    const p = PERSONAS.todos().find((x) => x.id === id);
+    personaAbierta = p ? p.id : null;
+    const form = $('#form-persona');
+    form.reset();
+    $('#persona-error').textContent = '';
+    $('#persona-titulo').textContent = p ? 'Editar cumpleaños' : 'Nuevo cumpleaños';
+    $('#persona-borrar').hidden = !p;
+    if (p) {
+      form.elements.nombre.value = p.nombre;
+      if (p.cumple) { form.elements.mes.value = p.cumple.slice(0, 2); form.elements.dia.value = Number(p.cumple.slice(3)); }
+      form.elements.anio.value = p.anio || '';
+    }
+    $('#modal-persona').showModal();
+  }
+  function prepararPersona() {
+    const m = $('#modal-persona'), form = $('#form-persona'), error = $('#persona-error');
+    $('#persona-mes').innerHTML = MESES.map((x, i) => `<option value="${String(i + 1).padStart(2, '0')}">${cap(x)}</option>`).join('');
+    const pintar = () => { montarEventos(); pintarGente(); pintarCalendario(); pintarHoy(TIEMPO); };
+    $('#persona-cancelar').addEventListener('click', () => m.close());
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const f = new FormData(form);
+      const nombre = String(f.get('nombre')).trim();
+      const cumple = leerCumple(`${f.get('mes')}-${String(f.get('dia')).trim().padStart(2, '0')}`);
+      const textoAnio = String(f.get('anio')).trim();
+      const anio = textoAnio ? leerAnio(textoAnio) : null;
+      if (!nombre) { error.textContent = 'Escribe un nombre.'; return; }
+      if (!cumple) { error.textContent = 'Ese día no existe en ese mes.'; return; }
+      if (textoAnio && !anio) { error.textContent = 'Escribe el año con cuatro cifras, o déjalo vacío.'; return; }
+      const era = PERSONAS.todos().find((x) => x.id === personaAbierta);
+      if (era) PERSONAS.editar(era.id, { nombre, cumple, anio });
+      else PERSONAS.anadir({ nombre, cumple, anio, color: COLORES_GENTE[PERSONAS.todos().length % COLORES_GENTE.length] });
+      m.close(); pintar(); avisar(era ? 'Cumpleaños guardado' : 'Cumpleaños añadido');
+    });
+    $('#persona-borrar').addEventListener('click', async () => {
+      const p = PERSONAS.todos().find((x) => x.id === personaAbierta);
+      if (!p || !await confirmar('¿Borrar este cumpleaños?', `Se borrará «${p.nombre}». No se puede deshacer.`, 'Borrar')) return;
+      PERSONAS.borrar(p.id); m.close(); pintar(); avisar('Cumpleaños borrado');
+    });
   }
 
   // ── Ahorro ───────────────────────────────────────────────────────────
@@ -808,9 +875,6 @@
     // La mejor racha
     const mejor = H.map((h) => ({ h, r: rachaHabito(h) })).sort((a, b) => b.r - a.r)[0];
     if (mejor && mejor.r > 1) frases.push([mejor.h.icono, `Tu mejor racha ahora: <b>${mejor.r} días</b> con «${esc(mejor.h.nombre)}».`, mejor.h.color]);
-    // Gente
-    const olvidada = [...P.gente].map((g) => ({ g, n: diasEntre(ultimaVez(g), HOY) })).filter((x) => x.n > x.g.cada).sort((a, b) => (b.n / b.g.cada) - (a.n / a.g.cada))[0];
-    if (olvidada) frases.push(['telefono', `Hace <b>${olvidada.n} días</b> que no hablas con ${esc(olvidada.g.nombre.toLowerCase().startsWith('abuela') ? 'la ' + olvidada.g.nombre.toLowerCase().replace(/ .*/, '') : olvidada.g.nombre)}.`, 'coral']);
     // Suscripciones
     const alMes = P.suscripciones.reduce((s, x) => s + (x.cada === 'año' ? x.precio / 12 : x.precio), 0);
     frases.push(['suscripciones', `Tus suscripciones son <b>${Math.round((alMes / P.dinero.presupuesto) * 100)} %</b> de lo que gastas al mes.`, 'ambar']);
@@ -879,9 +943,10 @@
   prepararModal();
   prepararAjustes();
   prepararHabito();
+  prepararPersona();
   if (P.misDatos) $('#restablecer').textContent = 'Borrar lo que he marcado y apuntado';
   $('#restablecer').addEventListener('click', async () => {
-    if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en los hábitos. Lo que has puesto en Ajustes se conserva. No se puede deshacer.', 'Borrar todo')) return;
+    if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en hábitos y cumpleaños. Lo que has puesto en Ajustes se conserva. No se puede deshacer.', 'Borrar todo')) return;
     almacen.borrarTodo(); location.reload();
   });
   requestAnimationFrame(() => { document.body.classList.add('listo'); animarEntrada(); });

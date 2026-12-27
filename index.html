@@ -111,6 +111,24 @@
     </form>
   </dialog>
 
+  <dialog class="modal" id="modal-persona" aria-labelledby="persona-titulo">
+    <form method="dialog" id="form-persona">
+      <h3 id="persona-titulo">Nuevo cumpleaños</h3>
+      <label>Nombre<input name="nombre" required maxlength="40" placeholder="Laura" autocomplete="off"></label>
+      <div class="modal-fecha">
+        <label>Día<input name="dia" required inputmode="numeric" maxlength="2" placeholder="14" autocomplete="off"></label>
+        <label>Mes<select name="mes" id="persona-mes"></select></label>
+        <label>Año (opcional)<input name="anio" inputmode="numeric" maxlength="4" placeholder="1990" autocomplete="off"></label>
+      </div>
+      <p class="modal-error" id="persona-error" role="alert"></p>
+      <div class="modal-botones">
+        <button type="button" class="boton boton-peligro" id="persona-borrar">Borrar</button>
+        <button type="button" class="boton boton-suave" id="persona-cancelar">Cancelar</button>
+        <button type="submit" class="boton boton-fuerte">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog class="modal" id="modal-confirmar" aria-labelledby="confirmar-titulo" aria-describedby="confirmar-texto">
     <h3 id="confirmar-titulo"></h3>
     <p class="confirmar-texto" id="confirmar-texto"></p>

@@ -31,7 +31,6 @@ PANEL.calendario = {
     };
     const ev = [];
     const e = (base, n, ini, fin, titulo, calendario, lugar) => ev.push({ titulo, calendario, inicio: f(base, n, ini), fin: f(base, n, fin), lugar });
-    const todo = (base, n, titulo, calendario) => ev.push({ titulo, calendario, inicio: f(base, n), todoElDia: true });
 
     // Hoy (pase lo que pase con el día de la semana)
     e(hoy, 0, '07:30', '08:15', 'Correr 5 km', 'personal', 'Retiro');
@@ -63,12 +62,9 @@ PANEL.calendario = {
 
     // Cosas sueltas (desde hoy)
     e(hoy, 4, '10:00', '10:45', 'Dentista', 'salud', 'Clínica Sanz');
-    todo(hoy, 6, 'Cumple de Laura', 'cumples');
     e(hoy, 9, '08:30', '09:15', 'ITV: pedir cita', 'casa');
     e(hoy, 12, '17:00', '18:00', 'Fisio', 'salud', 'Fisio Chamberí');
-    todo(hoy, 15, 'Cumple de papá', 'cumples');
     e(hoy, 18, '19:30', '22:00', 'Cena de empresa', 'trabajo', 'Restaurante Lúa');
-    todo(hoy, 24, 'Cumple de Dani', 'cumples');
     e(hoy, -2, '18:00', '18:30', 'Recoger paquete', 'casa');
     return ev;
   })(),
