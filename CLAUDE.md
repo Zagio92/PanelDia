@@ -12,6 +12,7 @@ Para mí. No soy programador: explícame cada cambio en una frase y sin jerga.
 - `datos/mi-calendario.js`: mi agenda de verdad (ver «Actualiza el panel»).
 - `js/graficos.js`: los gráficos, dibujados a mano en SVG (sin librerías).
 - `js/app.js`: pinta cada tarjeta y responde a los clics. Lo que marco se guarda en el navegador (localStorage).
+- Hábitos y cumpleaños se añaden, editan y borran desde el panel. En el navegador se guardan solo los cambios sobre los datos de partida (`panel2:habitosLista`, `panel2:personas`), y lo marcado aparte (`panel2:habitos`, por id). **Nunca cambies el `id` de un hábito**: ahí cuelga su historial.
 - Ajustes (botón junto a mi nombre, o al pie en el móvil): mi nombre y mi ciudad. Se guardan en el navegador (`panel2:ajustes`) y mandan sobre los de `datos/mis-datos.js` y los de ejemplo.
 - `js/version.js`: el número de versión. El panel lo compara con el publicado en GitHub y avisa si hay uno mayor.
 - `css/estilos.css`: el diseño. Colores en variables al principio, con modo oscuro y claro.

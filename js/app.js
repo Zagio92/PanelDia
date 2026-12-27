@@ -92,6 +92,7 @@
     tema: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
     temaClaro: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.2M12 19.8V22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2 12h2.2M19.8 12H22M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>',
     ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    lapiz: '<path d="M15.5 4.5 19.5 8.5 9 19H5v-4L15.5 4.5Z"/>',
     google: '<rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M9 14.5h6M12 11.5v6"/>',
   };
   const ico = (n, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] || ''}</svg>`;
@@ -108,6 +109,45 @@
     nota: almacen.leer('nota', ''),
     vistaCal: almacen.leer('vistaCal', 'semana'),
   };
+
+  // ── Listas que se pueden editar ──────────────────────────────────────
+  // En el navegador solo se guardan los cambios sobre los datos de partida:
+  // { editados: { id: {…} }, borrados: [id], nuevos: [{…}] }. El id nunca cambia: así no se pierde el historial.
+  function listaEditable(clave, base) {
+    const leido = almacen.leer(clave, null) || {};
+    const c = {
+      editados: leido.editados && typeof leido.editados === 'object' ? leido.editados : {},
+      borrados: Array.isArray(leido.borrados) ? leido.borrados : [],
+      nuevos: Array.isArray(leido.nuevos) ? leido.nuevos.filter((x) => x && x.id) : [],
+    };
+    const guardar = () => almacen.guardar(clave, c);
+    return {
+      todos: () => [...base, ...c.nuevos].filter((x) => !c.borrados.includes(x.id)).map((x) => ({ ...x, ...c.editados[x.id] })),
+      anadir(datos) { c.nuevos.push({ ...datos, id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }); guardar(); },
+      editar(id, datos) { c.editados[id] = { ...c.editados[id], ...datos }; guardar(); },
+      borrar(id) {
+        const i = c.nuevos.findIndex((x) => x.id === id);
+        if (i >= 0) c.nuevos.splice(i, 1); else if (!c.borrados.includes(id)) c.borrados.push(id);
+        delete c.editados[id]; guardar();
+      },
+    };
+  }
+  const HABITOS = listaEditable('habitosLista', P.habitos || []);
+
+  // Pregunta antes de borrar. Devuelve true solo si se acepta.
+  function confirmar(titulo, texto, boton) {
+    const m = $('#modal-confirmar');
+    $('#confirmar-titulo').textContent = titulo;
+    $('#confirmar-texto').textContent = texto;
+    $('#confirmar-si').textContent = boton;
+    return new Promise((listo) => {
+      let vale = false;
+      $('#confirmar-si').onclick = () => { vale = true; m.close(); };
+      $('#confirmar-no').onclick = () => m.close();
+      m.onclose = () => listo(vale);
+      m.showModal();
+    });
+  }
 
   // ── Agenda ───────────────────────────────────────────────────────────
   const CAL = P.calendario;
@@ -536,45 +576,68 @@
   }
 
   // ── Hábitos ──────────────────────────────────────────────────────────
-  const hechoHabito = (h, f) => { const c = estado.habitos[h.id]; if (c && f in c) return !!c[f]; return !!h.dias[f]; };
-  const rachaHabito = (h) => { let n = 0; let d = new Date(HOY); if (!hechoHabito(h, iso(d))) d = masDias(d, -1); while (hechoHabito(h, iso(d))) { n++; d = masDias(d, -1); } return n; };
+  const hechoHabito = (h, f) => { const c = estado.habitos[h.id]; if (c && f in c) return !!c[f]; return !!(h.dias && h.dias[f]); };
+  // Días de la semana que toca (0 = domingo). Cada cambio de frecuencia vale desde su fecha, para no alterar las rachas de antes.
+  const TODOS_LOS_DIAS = [0, 1, 2, 3, 4, 5, 6];
+  const diasHabito = (h, f) => { let dias = null; (h.frecuencia || []).forEach((x) => { if (!dias || x.desde <= f) dias = x.dias; }); return dias || TODOS_LOS_DIAS; };
+  const tocaHabito = (h, f) => !(h.desde && f < h.desde) && diasHabito(h, f).includes(desdeIso(f).getDay());
+  // Los días que no toca no rompen la racha
+  const rachaHabito = (h) => {
+    let n = 0; let d = hechoHabito(h, iso(HOY)) ? HOY : masDias(HOY, -1);
+    for (let i = 0; i < 3650; i++, d = masDias(d, -1)) {
+      const f = iso(d);
+      if (hechoHabito(h, f)) n++;
+      else if (tocaHabito(h, f) || (h.desde && f < h.desde)) break;
+    }
+    return n;
+  };
 
   function pintarHabitos() {
     const el = $('#habitos');
-    const H = P.habitos;
+    const H = HABITOS.todos();
+    const botonNuevo = `<button class="boton boton-fuerte" data-nuevo-habito>${ico('mas')}Hábito</button>`;
+    if (!H.length) {
+      el.innerHTML = cabecera('habitos', 'Hábitos', botonNuevo) + '<div class="vacio-tarjeta"><p>Todavía no tienes hábitos. Añade el primero y márcalo cada día.</p></div>';
+      $('[data-nuevo-habito]', el).addEventListener('click', () => abrirHabito());
+      return;
+    }
     const lunes = masDias(HOY, -((HOY.getDay() + 6) % 7));
-    const hechosHoy = H.filter((h) => hechoHabito(h, iso(HOY))).length;
+    const deHoyH = H.filter((h) => tocaHabito(h, iso(HOY)) || hechoHabito(h, iso(HOY)));
+    const hechosHoy = deHoyH.filter((h) => hechoHabito(h, iso(HOY))).length;
     // Mapa de calor: 26 semanas, de lunes a domingo
     const inicio = masDias(lunes, -25 * 7);
     const vals = [];
     for (let c = 0; c < 26; c++) for (let r = 0; r < 7; r++) {
       const d = masDias(inicio, c * 7 + r);
-      vals.push(d > HOY ? null : H.filter((h) => hechoHabito(h, iso(d))).length / H.length);
+      const f = iso(d); const hechos = H.filter((h) => hechoHabito(h, f)).length; const tocan = H.filter((h) => tocaHabito(h, f)).length;
+      vals.push(d > HOY ? null : hechos ? Math.min(1, hechos / Math.max(1, tocan)) : 0);
     }
     // Columnas → filas para la rejilla (7 filas)
     const porFila = [];
     for (let r = 0; r < 7; r++) for (let c = 0; c < 26; c++) porFila.push(vals[c * 7 + r]);
     let hechosMes = 0, totalMes = 0;
-    for (let i = 0; i < 30; i++) { const f = iso(masDias(HOY, -i)); H.forEach((h) => { totalMes++; if (hechoHabito(h, f)) hechosMes++; }); }
+    for (let i = 0; i < 30; i++) { const f = iso(masDias(HOY, -i)); H.forEach((h) => { const si = hechoHabito(h, f); if (si || tocaHabito(h, f)) totalMes++; if (si) hechosMes++; }); }
     const mejor = H.map((h) => ({ h, r: rachaHabito(h) })).sort((a, b) => b.r - a.r)[0];
 
-    el.innerHTML = cabecera('habitos', 'Hábitos', chip(`${hechosHoy} de ${H.length} hoy`, hechosHoy === H.length ? 'chip-bien' : '')) + `
+    el.innerHTML = cabecera('habitos', 'Hábitos', `<div class="t-acciones">${chip(deHoyH.length ? `${hechosHoy} de ${deHoyH.length} hoy` : 'Hoy no toca ninguno', deHoyH.length && hechosHoy === deHoyH.length ? 'chip-bien' : '')}${botonNuevo}</div>`) + `
       <div class="hab-tabla">
         <div class="hab-fila hab-cab"><span></span>${[0, 1, 2, 3, 4, 5, 6].map((i) => { const d = masDias(lunes, i); return `<small class="${iso(d) === iso(HOY) ? 'hoy' : ''}">${DIAS_C[d.getDay()]}</small>`; }).join('')}<small>Racha</small></div>
         ${H.map((h, k) => `<div class="hab-fila" style="--i:${k};--c:${colorVar(h.color)}">
-          <span class="hab-nombre"><i>${ico(h.icono)}</i>${esc(h.nombre)}</span>
+          <button class="hab-nombre" data-editar="${esc(h.id)}" aria-label="Editar ${esc(h.nombre)}"><i>${ico(h.icono)}</i><span>${esc(h.nombre)}</span>${ico('lapiz', 'hab-lapiz')}</button>
           ${[0, 1, 2, 3, 4, 5, 6].map((i) => { const d = masDias(lunes, i); const f = iso(d); const futuro = d > HOY; const hoy = f === iso(HOY);
-            return `<button class="hab-celda ${hechoHabito(h, f) ? 'si' : ''} ${hoy ? 'hoy' : ''}" ${futuro ? 'disabled' : ''} data-h="${h.id}" data-f="${f}" aria-label="${esc(h.nombre)}, ${DIAS[d.getDay()]}">${ico('check')}</button>`; }).join('')}
+            return `<button class="hab-celda ${hechoHabito(h, f) ? 'si' : ''} ${hoy ? 'hoy' : ''} ${tocaHabito(h, f) ? '' : 'libre'}" ${futuro ? 'disabled' : ''} data-h="${esc(h.id)}" data-f="${f}" aria-label="${esc(h.nombre)}, ${DIAS[d.getDay()]}">${ico('check')}</button>`; }).join('')}
           <span class="hab-racha">${ico('llama')}${rachaHabito(h)}</span>
         </div>`).join('')}
       </div>
       <div class="hab-pie">
         <div class="hab-calor"><small>Últimas 26 semanas</small>${G.calor(porFila, { color: 'var(--verde)' })}</div>
         <div class="hab-cifras">
-          <div><small>Cumplido en 30 días</small><strong>${Math.round((hechosMes / totalMes) * 100)} %</strong></div>
+          <div><small>Cumplido en 30 días</small><strong>${totalMes ? Math.round((hechosMes / totalMes) * 100) : 0} %</strong></div>
           <div><small>Racha más larga ahora</small><strong>${mejor.r} <span>días</span></strong><em>${esc(mejor.h.nombre)}</em></div>
         </div>
       </div>`;
+    $('[data-nuevo-habito]', el).addEventListener('click', () => abrirHabito());
+    $$('[data-editar]', el).forEach((b) => b.addEventListener('click', () => abrirHabito(b.dataset.editar)));
     $$('.hab-celda', el).forEach((b) => b.addEventListener('click', () => {
       const h = H.find((x) => x.id === b.dataset.h);
       const f = b.dataset.f;
@@ -584,6 +647,64 @@
       pintarHabitos(); pintarDatos();
       if (estado.habitos[h.id][f]) avisar(`${h.nombre}: racha de ${rachaHabito(h)} ${rachaHabito(h) === 1 ? 'día' : 'días'}`);
     }));
+  }
+
+  // Ventana para añadir o editar un hábito
+  const ICONOS_HABITO = { check: 'Marca', pasos: 'Pasos', pesa: 'Pesa', libro: 'Libro', luna: 'Luna', gota: 'Gota', sol: 'Sol', salud: 'Corazón', nota: 'Lápiz', casa: 'Casa', telefono: 'Teléfono', dinero: 'Cartera' };
+  const COLORES_HABITO = { verde: 'Verde', ambar: 'Ámbar', violeta: 'Violeta', cian: 'Cian', coral: 'Coral', rosa: 'Rosa', azul: 'Azul' };
+  let habitoAbierto = null; // id del que se edita, o null si es nuevo
+  function abrirHabito(id = null) {
+    const h = HABITOS.todos().find((x) => x.id === id);
+    habitoAbierto = h ? h.id : null;
+    const form = $('#form-habito');
+    form.reset();
+    $('#habito-error').textContent = '';
+    $('#habito-titulo').textContent = h ? 'Editar hábito' : 'Nuevo hábito';
+    $('#habito-borrar').hidden = !h;
+    form.elements.nombre.value = h ? h.nombre : '';
+    const marcar = (nombre, valor) => { const r = $$(`[name="${nombre}"]`, form); (r.find((x) => x.value === valor) || r[0]).checked = true; };
+    marcar('icono', h ? h.icono : 'check');
+    marcar('color', h ? h.color : 'verde');
+    const dias = h ? diasHabito(h, iso(HOY)) : TODOS_LOS_DIAS;
+    $$('[name="dia"]', form).forEach((x) => { x.checked = dias.includes(Number(x.value)); });
+    $('#modal-habito').showModal();
+  }
+  function prepararHabito() {
+    const m = $('#modal-habito'), form = $('#form-habito');
+    const opcion = (tipo, nombre, valor, texto, dentro) => `<label class="opcion" title="${texto}"><input type="${tipo}" name="${nombre}" value="${valor}" aria-label="${texto}"><span>${dentro}</span></label>`;
+    $('#habito-iconos').innerHTML = Object.entries(ICONOS_HABITO).map(([k, t]) => opcion('radio', 'icono', k, t, ico(k))).join('');
+    $('#habito-colores').innerHTML = Object.entries(COLORES_HABITO).map(([k, t]) => opcion('radio', 'color', k, t, `<i class="muestra" style="--c:var(--${k})"></i>`)).join('');
+    $('#habito-dias').innerHTML = [1, 2, 3, 4, 5, 6, 0].map((n) => opcion('checkbox', 'dia', n, cap(DIAS[n]), DIAS_C[n])).join('');
+    const pintar = () => { pintarHabitos(); pintarDatos(); };
+    $('#habito-cancelar').addEventListener('click', () => m.close());
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const f = new FormData(form);
+      const nombre = String(f.get('nombre')).trim();
+      const dias = f.getAll('dia').map(Number).sort();
+      if (!nombre) { $('#habito-error').textContent = 'Escribe un nombre.'; return; }
+      if (!dias.length) { $('#habito-error').textContent = 'Elige al menos un día.'; return; }
+      const datos = { nombre, icono: f.get('icono'), color: f.get('color') };
+      const hoy = iso(HOY);
+      const h = HABITOS.todos().find((x) => x.id === habitoAbierto);
+      if (h) {
+        const antes = diasHabito(h, hoy);
+        if (antes.length !== dias.length || antes.some((d) => !dias.includes(d))) {
+          const previa = h.frecuencia && h.frecuencia.length ? h.frecuencia : [{ desde: '0000-00-00', dias: TODOS_LOS_DIAS }];
+          datos.frecuencia = [...previa.filter((x) => x.desde !== hoy), { desde: hoy, dias }];
+        }
+        HABITOS.editar(h.id, datos);
+      } else HABITOS.anadir({ ...datos, desde: hoy, frecuencia: [{ desde: hoy, dias }] });
+      m.close(); pintar();
+      avisar(h ? 'Hábito guardado' : 'Hábito añadido');
+    });
+    $('#habito-borrar').addEventListener('click', async () => {
+      const h = HABITOS.todos().find((x) => x.id === habitoAbierto);
+      if (!h || !await confirmar('¿Borrar este hábito?', `Se borrará «${h.nombre}» con todo su historial y su racha. No se puede deshacer.`, 'Borrar hábito')) return;
+      HABITOS.borrar(h.id);
+      delete estado.habitos[h.id]; almacen.guardar('habitos', estado.habitos);
+      m.close(); pintar(); avisar('Hábito borrado');
+    });
   }
 
   // ── Salud ────────────────────────────────────────────────────────────
@@ -669,12 +790,13 @@
     const el = $('#datos');
     const frases = [];
     // Sueño los días que andas
-    const andar = P.habitos.find((h) => h.id === 'andar');
+    const H = HABITOS.todos();
+    const andar = H.find((h) => h.id === 'andar');
     const con = [], sin = [];
-    P.salud.sueno.forEach((s) => { const antes = iso(masDias(desdeIso(s.fecha), -1)); (hechoHabito(andar, antes) ? con : sin).push(s.horas); });
+    if (andar) P.salud.sueno.forEach((s) => { const antes = iso(masDias(desdeIso(s.fecha), -1)); (hechoHabito(andar, antes) ? con : sin).push(s.horas); });
     if (con.length && sin.length) {
       const dif = Math.round(((con.reduce((a, b) => a + b, 0) / con.length) - (sin.reduce((a, b) => a + b, 0) / sin.length)) * 60);
-      if (dif > 0) frases.push(['luna', `Los días que andas 8.000 pasos, esa noche duermes <b>${dif} min más</b> de media.`, 'violeta']);
+      if (dif > 0) frases.push(['luna', `Los días que cumples «${esc(andar.nombre)}», esa noche duermes <b>${dif} min más</b> de media.`, 'violeta']);
     }
     // Ritmo de gasto
     const gastos = todosGastos();
@@ -683,9 +805,9 @@
     const prev = total + (total - gastos.filter((g) => g.importe >= 300).reduce((s, g) => s + g.importe, 0)) / HOY.getDate() * (diasMes - HOY.getDate());
     const dif = P.dinero.presupuesto - prev;
     frases.push(['dinero', `A este ritmo cierras ${MESES[HOY.getMonth()]} en <b>${eur(prev)}</b>: ${dif >= 0 ? `${eur(dif)} por debajo` : `${eur(-dif)} por encima`} del presupuesto.`, dif >= 0 ? 'verde' : 'rojo']);
-    // Racha del agua
-    const agua = P.habitos.find((h) => h.id === 'agua');
-    frases.push(['gota', `Llevas <b>${rachaHabito(agua)} días seguidos</b> con 2 litros de agua.`, 'cian']);
+    // La mejor racha
+    const mejor = H.map((h) => ({ h, r: rachaHabito(h) })).sort((a, b) => b.r - a.r)[0];
+    if (mejor && mejor.r > 1) frases.push([mejor.h.icono, `Tu mejor racha ahora: <b>${mejor.r} días</b> con «${esc(mejor.h.nombre)}».`, mejor.h.color]);
     // Gente
     const olvidada = [...P.gente].map((g) => ({ g, n: diasEntre(ultimaVez(g), HOY) })).filter((x) => x.n > x.g.cada).sort((a, b) => (b.n / b.g.cada) - (a.n / a.g.cada))[0];
     if (olvidada) frases.push(['telefono', `Hace <b>${olvidada.n} días</b> que no hablas con ${esc(olvidada.g.nombre.toLowerCase().startsWith('abuela') ? 'la ' + olvidada.g.nombre.toLowerCase().replace(/ .*/, '') : olvidada.g.nombre)}.`, 'coral']);
@@ -756,9 +878,10 @@
   prepararTema();
   prepararModal();
   prepararAjustes();
+  prepararHabito();
   if (P.misDatos) $('#restablecer').textContent = 'Borrar lo que he marcado y apuntado';
-  $('#restablecer').addEventListener('click', () => {
-    if (P.misDatos && !confirm('Se borrará lo que has marcado, los gastos que has añadido y tu nota. No se puede deshacer. ¿Seguro?')) return;
+  $('#restablecer').addEventListener('click', async () => {
+    if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en los hábitos. Lo que has puesto en Ajustes se conserva. No se puede deshacer.', 'Borrar todo')) return;
     almacen.borrarTodo(); location.reload();
   });
   requestAnimationFrame(() => { document.body.classList.add('listo'); animarEntrada(); });

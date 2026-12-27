@@ -95,6 +95,31 @@
     </form>
   </dialog>
 
+  <dialog class="modal" id="modal-habito" aria-labelledby="habito-titulo">
+    <form method="dialog" id="form-habito">
+      <h3 id="habito-titulo">Nuevo hábito</h3>
+      <label>Nombre<input name="nombre" required maxlength="40" placeholder="Leer 20 minutos" autocomplete="off"></label>
+      <fieldset class="opciones"><legend>Icono</legend><div class="opciones-fila" id="habito-iconos"></div></fieldset>
+      <fieldset class="opciones"><legend>Color</legend><div class="opciones-fila" id="habito-colores"></div></fieldset>
+      <fieldset class="opciones"><legend>Qué días toca</legend><div class="opciones-fila" id="habito-dias"></div></fieldset>
+      <p class="modal-error" id="habito-error" role="alert"></p>
+      <div class="modal-botones">
+        <button type="button" class="boton boton-peligro" id="habito-borrar">Borrar</button>
+        <button type="button" class="boton boton-suave" id="habito-cancelar">Cancelar</button>
+        <button type="submit" class="boton boton-fuerte">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal" id="modal-confirmar" aria-labelledby="confirmar-titulo" aria-describedby="confirmar-texto">
+    <h3 id="confirmar-titulo"></h3>
+    <p class="confirmar-texto" id="confirmar-texto"></p>
+    <div class="modal-botones">
+      <button type="button" class="boton boton-suave" id="confirmar-no" autofocus>Cancelar</button>
+      <button type="button" class="boton boton-peligro" id="confirmar-si"></button>
+    </div>
+  </dialog>
+
   <div class="aviso" id="aviso" role="status" aria-live="polite"></div>
 
   <script src="js/version.js"></script>

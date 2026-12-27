@@ -6,6 +6,7 @@ Tu día en una página: agenda de Google Calendar con los huecos libres, el tiem
 Doble clic en `index.html`. No hay que instalar nada.
 
 ## Qué puedes tocar
+- Añadir hábitos con **+ Hábito**, y editarlos o borrarlos pulsando su nombre.
 - Marcar los hábitos de hoy, tachar lo que vence y apuntar con quién has hablado.
 - Añadir un gasto con **+ Gasto**.
 - Ver el calendario por semana o por mes.
