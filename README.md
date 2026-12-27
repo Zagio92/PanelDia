@@ -8,7 +8,7 @@ Doble clic en `index.html`. No hay que instalar nada.
 ## Qué puedes tocar
 - Añadir hábitos con **+ Hábito**, y editarlos o borrarlos pulsando su nombre.
 - Marcar los hábitos de hoy, añadir y tachar lo que vence, y apuntar cumpleaños con **+ Cumpleaños**.
-- Añadir tus objetivos con **+ Objetivo** y tus huchas con **+ Hucha**, y editarlos con el lápiz para apuntar lo que llevas.
+- Añadir tus objetivos con **+ Objetivo** tus huchas con **+ Hucha** y tus suscripciones con **+ Suscripción**, y editarlos con el lápiz para apuntar lo que llevas.
 - Añadir un gasto con **+ Gasto**.
 - Ver el calendario por semana o por mes.
 - En **Ajustes** (en el menú), poner tu nombre y tu ciudad, y encender o apagar secciones. Al apagar una, sus datos no se borran. Ahí también puedes añadir, renombrar y quitar los tipos de **Lo que vence**, y eliminar los datos de ejemplo.

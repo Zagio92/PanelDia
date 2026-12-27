@@ -254,6 +254,25 @@
     </form>
   </dialog>
 
+  <dialog class="modal" id="modal-suscripcion" aria-labelledby="suscripcion-titulo">
+    <form method="dialog" id="form-suscripcion">
+      <h3 id="suscripcion-titulo"></h3>
+      <label>Nombre<input name="nombre" required maxlength="40" placeholder="Netflix" autocomplete="off"></label>
+      <div class="modal-dos">
+        <label>Precio (€)<input name="precio" required inputmode="decimal" maxlength="12" placeholder="13,99" autocomplete="off"></label>
+        <label>Se paga cada<select name="cada"><option value="mes">Mes</option><option value="trimestre">Trimestre</option><option value="año">Año</option></select></label>
+      </div>
+      <label>Próximo cobro<input name="cobro" type="date" required></label>
+      <fieldset class="opciones"><legend>Color</legend><div class="opciones-fila" data-colores></div></fieldset>
+      <p class="modal-error" id="suscripcion-error" role="alert"></p>
+      <div class="modal-botones">
+        <button type="button" class="boton boton-peligro" id="suscripcion-borrar">Borrar</button>
+        <button type="button" class="boton boton-suave" id="suscripcion-cancelar">Cancelar</button>
+        <button type="submit" class="boton boton-fuerte">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog class="modal" id="modal-confirmar" aria-labelledby="confirmar-titulo" aria-describedby="confirmar-texto">
     <h3 id="confirmar-titulo"></h3>
     <p class="confirmar-texto" id="confirmar-texto"></p>

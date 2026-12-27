@@ -40,7 +40,7 @@
     const vaciar = (clave, vacio) => { if (P[clave] === E[clave]) P[clave] = vacio; };
     const misHabitos = editados('habitosLista'), misPersonas = editados('personas'), misVence = editados('venceLista');
     vaciar('persona', { ...P.persona, nombre: '', foco: '' }); // la ciudad se queda, para el tiempo
-    vaciar('vence', E.vence.filter((v) => misVence.includes(v.id))); vaciar('suscripciones', []); vaciar('ahorro', E.ahorro.filter((a) => editados('huchasLista').includes(a.id))); vaciar('objetivos', E.objetivos.filter((o) => editados('objetivosLista').includes(o.id)));
+    vaciar('vence', E.vence.filter((v) => misVence.includes(v.id))); vaciar('suscripciones', E.suscripciones.filter((x) => editados('suscripcionesLista').includes(x.id))); vaciar('ahorro', E.ahorro.filter((a) => editados('huchasLista').includes(a.id))); vaciar('objetivos', E.objetivos.filter((o) => editados('objetivosLista').includes(o.id)));
     vaciar('salud', { sueno: [], peso: [] });
     vaciar('dinero', { presupuesto: 0, categorias: E.dinero.categorias.map((c) => ({ ...c, presupuesto: 0 })), gastos: [], mesPasadoHastaHoy: 0 });
     vaciar('habitos', E.habitos.filter((h) => misHabitos.includes(h.id)).map((h) => ({ ...h, dias: {} })));
@@ -197,6 +197,7 @@
   };
   const OBJETIVOS = listaEditable('objetivosLista', conId(P.objetivos));
   const HUCHAS = listaEditable('huchasLista', conId(P.ahorro));
+  const SUSCRIPCIONES = listaEditable('suscripcionesLista', conId(P.suscripciones));
 
   // Números escritos a la española: 1.284,50 · 1284,5 · 1284.5
   const cifra = (n) => new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2, useGrouping: 'always' }).format(n);
@@ -1017,22 +1018,47 @@
   }
 
   // ── Suscripciones ────────────────────────────────────────────────────
+  const MESES_DE = { mes: 1, trimestre: 3, 'año': 12 };
+  const alMesDe = (x) => x.precio / (MESES_DE[x.cada] || 1);
+  // El siguiente cobro desde hoy: si la fecha guardada ya pasó, avanza de periodo en periodo
+  const proximoCobro = (x) => {
+    const d = desdeIso(x.cobro), paso = MESES_DE[x.cada] || 1;
+    let f = d;
+    for (let n = paso; f < HOY; n += paso) { const ultimo = new Date(d.getFullYear(), d.getMonth() + n + 1, 0); f = new Date(ultimo.getFullYear(), ultimo.getMonth(), Math.min(d.getDate(), ultimo.getDate())); }
+    return f;
+  };
   function pintarSuscripciones() {
     const el = $('#suscripciones');
-    const S = [...P.suscripciones].sort((a, b) => a.cobro.localeCompare(b.cobro));
-    if (!S.length) { el.innerHTML = cabecera('suscripciones', 'Suscripciones') + sinDatos('mis suscripciones'); return; }
-    const alMes = S.reduce((s, x) => s + (x.cada === 'año' ? x.precio / 12 : x.precio), 0);
-    const mayor = [...S].sort((a, b) => (b.cada === 'año' ? b.precio / 12 : b.precio) - (a.cada === 'año' ? a.precio / 12 : a.precio))[0];
-    el.innerHTML = cabecera('suscripciones', 'Suscripciones', chip(S.length + ' activas')) + `
+    const S = SUSCRIPCIONES.todos().map((x) => ({ ...x, fecha: proximoCobro(x) })).sort((a, b) => a.fecha - b.fecha);
+    const alMes = S.reduce((s, x) => s + alMesDe(x), 0);
+    const mayor = [...S].sort((a, b) => alMesDe(b) - alMesDe(a))[0];
+    const boton = `<button class="boton boton-fuerte" data-nuevo>${ico('mas')}Suscripción</button>`;
+    el.innerHTML = cabecera('suscripciones', 'Suscripciones', `<div class="t-acciones">${S.length ? chip(S.length + (S.length === 1 ? ' activa' : ' activas')) : ''}${boton}</div>`) + (S.length ? `
       <div class="sus-total"><strong data-contar="${alMes}" data-formato="eur2">${eur(alMes, true)}</strong><span>al mes</span><em>${eur(alMes * 12)} al año</em></div>
       <ul class="sus-lista">${S.map((x, i) => {
-        const n = diasEntre(HOY, desdeIso(x.cobro));
-        return `<li style="--i:${i}"><span class="sus-logo" style="--c:${x.color}">${esc(x.letra)}</span>
-          <div><b>${esc(x.nombre)}</b><small>Cobra ${n <= 1 ? `<em>${cuando(n)}</em>` : cuando(n)} · ${fechaCorta(desdeIso(x.cobro))}</small></div>
-          <strong>${eur(x.precio, true)}<small>/${x.cada}</small></strong></li>`;
+        const n = diasEntre(HOY, x.fecha);
+        return `<li style="--i:${i}"><span class="sus-logo" style="--c:${colorVar(x.color)}">${esc(x.letra || [...x.nombre][0].toUpperCase())}</span>
+          <div><b>${esc(x.nombre)}</b><small>Cobra ${n <= 1 ? `<em>${cuando(n)}</em>` : cuando(n)} · ${fechaCorta(x.fecha)}</small></div>
+          <strong>${eur(x.precio, true)}<small>/${esc(x.cada)}</small></strong>
+          <button class="boton-editar" data-editar="${esc(x.id)}" aria-label="Editar la suscripción ${esc(x.nombre)}">${ico('lapiz')}</button></li>`;
       }).join('')}</ul>
-      <p class="nota-pie">Lo que más pesa: <b>${esc(mayor.nombre)}</b>, el ${Math.round(((mayor.cada === 'año' ? mayor.precio / 12 : mayor.precio) / alMes) * 100)} % del total.</p>`;
+      ${alMes > 0 ? `<p class="nota-pie">Lo que más pesa: <b>${esc(mayor.nombre)}</b>, el ${Math.round((alMesDe(mayor) / alMes) * 100)} % del total.</p>` : ''}`
+      : '<div class="vacio-tarjeta"><p>Aún no hay suscripciones. Añade la primera y verás cuánto suman al mes.</p></div>');
+    conectarLista(el, abrirSuscripcion);
   }
+  const abrirSuscripcion = ventana('suscripcion', SUSCRIPCIONES, {
+    nuevo: 'Nueva suscripción', editar: 'Editar suscripción', borrar: '¿Borrar esta suscripción?', guardado: 'Suscripción guardada', anadido: 'Suscripción añadida', borrado: 'Suscripción borrada',
+    alNacer: () => ({ cada: 'mes' }),
+    alAbrir: (x) => ({ ...x, precio: nf2.format(x.precio), cobro: iso(proximoCobro(x)) }),
+    leer(d) {
+      const precio = leerNumero(d.precio);
+      if (!d.nombre) return 'Escribe el nombre.';
+      if (!(precio >= 0)) return 'Pon el precio en número, por ejemplo 13,99.';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.cobro)) return 'Elige la fecha del próximo cobro.';
+      return { nombre: d.nombre, precio, cada: d.cada, cobro: d.cobro, letra: [...d.nombre][0].toUpperCase() };
+    },
+    pintar: () => { pintarSuscripciones(); pintarDatos(); contarNumeros(); },
+  });
 
   // ── Hábitos ──────────────────────────────────────────────────────────
   const hechoHabito = (h, f) => { const c = estado.habitos[h.id]; if (c && f in c) return !!c[f]; return !!(h.dias && h.dias[f]); };
@@ -1364,7 +1390,7 @@
     const mejor = H.map((h) => ({ h, r: rachaHabito(h) })).sort((a, b) => b.r - a.r)[0];
     if (mejor && mejor.r > 1) frases.push([mejor.h.icono, `Tu mejor racha ahora: <b>${mejor.r} días</b> con «${esc(mejor.h.nombre)}».`, mejor.h.color]);
     // Suscripciones
-    const alMes = P.suscripciones.reduce((s, x) => s + (x.cada === 'año' ? x.precio / 12 : x.precio), 0);
+    const alMes = SUSCRIPCIONES.todos().reduce((s, x) => s + alMesDe(x), 0);
     if (activa('suscripciones') && alMes && P.dinero.presupuesto > 0) frases.push(['suscripciones', `Tus suscripciones son <b>${Math.round((alMes / P.dinero.presupuesto) * 100)} %</b> de lo que gastas al mes.`, 'ambar']);
 
     el.innerHTML = cabecera('datos', 'Lo que dicen tus datos') +
@@ -1441,7 +1467,7 @@
   prepararPersonalizar();
   if (P.misDatos || SIN_EJEMPLOS) $('#restablecer').textContent = 'Borrar lo que he marcado y apuntado';
   $('#restablecer').addEventListener('click', async () => {
-    if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en vencimientos, hábitos, cumpleaños, objetivos y huchas. Tus ajustes y la personalización se conservan. No se puede deshacer.', 'Borrar todo')) return;
+    if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en vencimientos, hábitos, cumpleaños, objetivos, huchas y suscripciones. Tus ajustes y la personalización se conservan. No se puede deshacer.', 'Borrar todo')) return;
     almacen.borrarTodo(); location.reload();
   });
   // Si la dirección apunta a una sección apagada, va a la primera encendida

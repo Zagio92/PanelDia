@@ -86,13 +86,13 @@ window.PANEL = window.PANEL || {};
     return iso(d);
   };
   PANEL.suscripciones = [
-    { nombre: 'Gimnasio', precio: 39.9, cada: 'mes', cobro: proximo(1), color: '#3DD68C', letra: 'G' },
-    { nombre: 'Fibra y móvil', precio: 45, cada: 'mes', cobro: proximo(9), color: '#6E9BFF', letra: 'F' },
-    { nombre: 'Claude Pro', precio: 18, cada: 'mes', cobro: proximo(15), color: '#E8875B', letra: 'C' },
-    { nombre: 'Netflix', precio: 13.99, cada: 'mes', cobro: proximo(5), color: '#E5484D', letra: 'N' },
-    { nombre: 'Spotify', precio: 11.99, cada: 'mes', cobro: proximo(9), color: '#1DB954', letra: 'S' },
-    { nombre: 'iCloud 200 GB', precio: 2.99, cada: 'mes', cobro: proximo(22), color: '#8EA6C8', letra: 'i' },
-    { nombre: 'Amazon Prime', precio: 49.9, cada: 'año', cobro: iso(dia(19)), color: '#FFB648', letra: 'A' },
+    { id: 'gimnasio', nombre: 'Gimnasio', precio: 39.9, cada: 'mes', cobro: proximo(1), color: '#3DD68C', letra: 'G' },
+    { id: 'fibra', nombre: 'Fibra y móvil', precio: 45, cada: 'mes', cobro: proximo(9), color: '#6E9BFF', letra: 'F' },
+    { id: 'claude', nombre: 'Claude Pro', precio: 18, cada: 'mes', cobro: proximo(15), color: '#E8875B', letra: 'C' },
+    { id: 'netflix', nombre: 'Netflix', precio: 13.99, cada: 'mes', cobro: proximo(5), color: '#E5484D', letra: 'N' },
+    { id: 'spotify', nombre: 'Spotify', precio: 11.99, cada: 'mes', cobro: proximo(9), color: '#1DB954', letra: 'S' },
+    { id: 'icloud', nombre: 'iCloud 200 GB', precio: 2.99, cada: 'mes', cobro: proximo(22), color: '#8EA6C8', letra: 'i' },
+    { id: 'prime', nombre: 'Amazon Prime', precio: 49.9, cada: 'año', cobro: iso(dia(19)), color: '#FFB648', letra: 'A' },
   ];
 
   // ── Ahorro ─────────────────────────────────────────────────────────────
