@@ -203,6 +203,14 @@ ul { padding: 0; list-style: none; }
 .tiempo-horas .ico { width: 20px; height: 20px; }
 .tiempo-horas b { font-size: 13px; }
 .tiempo-horas em { font-style: normal; font-size: 10.5px; opacity: .7; }
+.tiempo-dias { margin-top: 10px; padding-top: 6px; border-top: 1px solid rgba(255, 255, 255, .16); }
+.tiempo-dias li { display: grid; grid-template-columns: minmax(0, 1fr) 24px 48px 62px; align-items: center; gap: 6px; padding: 4px 2px; font-size: 13px; }
+.tiempo-dias li > span { display: flex; align-items: center; gap: 6px; }
+.tiempo-dias li > span:last-child { justify-content: flex-end; }
+.tiempo-dias .ico { width: 19px; height: 19px; }
+.tiempo-dias em { font-style: normal; font-size: 11.5px; opacity: .75; text-align: right; }
+.tiempo-dias em.llueve { opacity: 1; font-weight: 700; }
+.tiempo-dias small { font-size: 13px; opacity: .75; }
 
 .linea-dia { margin-top: 26px; }
 .ld-pista { position: relative; height: 66px; border-radius: 16px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .1); }

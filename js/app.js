@@ -289,6 +289,7 @@
     actual: { temp: 14, codigo: 3 },
     max: 16, min: 8,
     horas: [ { h: 12, temp: 15, codigo: 2, lluvia: 5 }, { h: 15, temp: 16, codigo: 3, lluvia: 20 }, { h: 18, temp: 13, codigo: 61, lluvia: 70 }, { h: 21, temp: 10, codigo: 61, lluvia: 60 } ],
+    dias: [[61, 14, 9, 80], [3, 15, 8, 20], [2, 16, 7, 5], [0, 17, 6, 0], [80, 13, 8, 65]].map(([codigo, max, min, lluvia], i) => ({ fecha: iso(masDias(HOY, i + 1)), codigo, max, min, lluvia })),
     lluviaDesde: 18,
     ejemplo: true,
   };
@@ -298,20 +299,17 @@
   async function cargarTiempo() {
     if (params.get('tiempo') === 'ejemplo') return TIEMPO_EJEMPLO;
     try {
-      const u = `https://api.open-meteo.com/v1/forecast?latitude=${P.persona.lat}&longitude=${P.persona.lon}&current=temperature_2m,weather_code&hourly=temperature_2m,weather_code,precipitation_probability&daily=temperature_2m_max,temperature_2m_min&timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Madrid')}&forecast_days=1`;
+      const u = `https://api.open-meteo.com/v1/forecast?latitude=${P.persona.lat}&longitude=${P.persona.lon}&current=temperature_2m,weather_code&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Madrid')}&forecast_days=6`;
       const ctl = new AbortController(); setTimeout(() => ctl.abort(), 3500);
       const r = await fetch(u, { signal: ctl.signal });
       const j = await r.json();
       const hAhora = AHORA.getHours();
-      const horas = [];
-      for (let k = 1; k <= 4; k++) {
-        const h = Math.min(23, hAhora + k * 3 - 2);
-        if (horas.length && horas[horas.length - 1].h === h) continue;
-        horas.push({ h, temp: Math.round(j.hourly.temperature_2m[h]), codigo: j.hourly.weather_code[h], lluvia: j.hourly.precipitation_probability[h] });
-      }
+      // Las próximas horas, de tres en tres. De noche siguen en el día de mañana (las posiciones 24 en adelante)
+      const horas = [1, 4, 7, 10].map((k) => hAhora + k).map((i) => ({ h: i % 24, temp: Math.round(j.hourly.temperature_2m[i]), codigo: j.hourly.weather_code[i], lluvia: j.hourly.precipitation_probability[i] ?? 0 }));
+      const dias = j.daily.time.slice(1).map((fecha, i) => ({ fecha, codigo: j.daily.weather_code[i + 1], max: Math.round(j.daily.temperature_2m_max[i + 1]), min: Math.round(j.daily.temperature_2m_min[i + 1]), lluvia: j.daily.precipitation_probability_max[i + 1] ?? 0 }));
       let lluviaDesde = null;
       for (let h = hAhora; h <= 23; h++) if (j.hourly.precipitation_probability[h] >= 50) { lluviaDesde = h; break; }
-      return { actual: { temp: Math.round(j.current.temperature_2m), codigo: j.current.weather_code }, max: Math.round(j.daily.temperature_2m_max[0]), min: Math.round(j.daily.temperature_2m_min[0]), horas, lluviaDesde };
+      return { actual: { temp: Math.round(j.current.temperature_2m), codigo: j.current.weather_code }, max: Math.round(j.daily.temperature_2m_max[0]), min: Math.round(j.daily.temperature_2m_min[0]), horas, dias, lluviaDesde };
     } catch (e) {
       return TIEMPO_EJEMPLO;
     }
@@ -604,6 +602,10 @@
           <div class="tiempo-ahora">${ico(iconoTiempo(t.actual.codigo), 'tiempo-ico')}<div><strong>${t.actual.temp}°</strong><span>${textoTiempo(t.actual.codigo)}</span></div></div>
           <p class="tiempo-mm">${t.ejemplo ? 'Tiempo de ejemplo' : esc(P.persona.ciudad)} · máx ${t.max}° · mín ${t.min}°</p>
           <div class="tiempo-horas">${t.horas.map((h) => `<div class="${h.lluvia >= 50 ? 'llueve' : ''}"><small>${h.h}:00</small>${ico(iconoTiempo(h.codigo))}<b>${h.temp}°</b><em>${h.lluvia} %</em></div>`).join('')}</div>
+          <ul class="tiempo-dias" aria-label="Próximos días">${t.dias.map((d) => {
+            const f = desdeIso(d.fecha);
+            return `<li><b>${diasEntre(HOY, f) === 1 ? 'Mañana' : `${cap(DIAS[f.getDay()].slice(0, 3))} ${f.getDate()}`}</b><span title="${textoTiempo(d.codigo)}">${ico(iconoTiempo(d.codigo))}</span><em class="${d.lluvia >= 50 ? 'llueve' : ''}" title="Probabilidad de lluvia">${d.lluvia} %</em><span><b>${d.max}°</b> <small>${d.min}°</small></span></li>`;
+          }).join('')}</ul>
         </div>
       </div>
       ${agenda ? lineaDelDia(libre) : ''}
