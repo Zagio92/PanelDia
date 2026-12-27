@@ -9,7 +9,8 @@ Para mí. No soy programador: explícame cada cambio en una frase y sin jerga.
 - HTML, CSS y JavaScript normales. **Sin instalar nada**: se abre con doble clic en `index.html`.
 - `js/datos.js` y `js/calendario.js`: solo datos de ejemplo, generados a partir de la fecha de hoy. Se publican en GitHub: nunca reciben datos reales.
 - `datos/mis-datos.js`: mis datos de verdad. Empieza con `PANEL.misDatos = true;` y cada apartado que ponga (`PANEL.dinero = {…}`) sustituye entero al de ejemplo.
-- `datos/mi-calendario.js`: mi agenda de verdad (ver «Actualiza el panel»).
+- `datos/mi-calendario.js`: mi agenda de verdad (ver «Actualiza el panel»). Si he conectado Google Calendar en Ajustes, manda la de Google.
+- `js/google.js`: la conexión con Google Calendar desde el navegador (Ajustes → Google Calendar), solo de lectura. Funciona en la dirección publicada (https://zagio92.github.io/PanelDia/), no con doble clic en `index.html`. `PANEL.googleId` es un identificador público; **nunca pongas ahí ni en ningún archivo un «secreto de cliente»**. La agenda leída se queda en el navegador (`panel2:google`) y el permiso no se guarda.
 - `js/graficos.js`: los gráficos, dibujados a mano en SVG (sin librerías).
 - `js/app.js`: pinta cada tarjeta y responde a los clics. Lo que marco se guarda en el navegador (localStorage).
 - Vencimientos, hábitos y cumpleaños se añaden, editan y borran desde el panel. En el navegador se guardan solo los cambios sobre los datos de partida (`panel2:venceLista`, `panel2:habitosLista`, `panel2:personas`), y lo marcado aparte (`panel2:habitos`, por id). **Nunca cambies el `id` de un hábito**: ahí cuelga su historial.
@@ -41,4 +42,4 @@ Cuando te lo diga, trae la última versión del programa desde GitHub (https://g
 - Compruébalo en el navegador (portátil y móvil) antes de decirme que está.
 - Nada de librerías ni servidores salvo que te lo pida.
 - Todo en español de España: fechas y euros en formato español (1.284 €, 13 de noviembre).
-- El panel no envía mis datos a ningún sitio. A internet solo salen tres consultas: la ciudad, para buscarla y ver el tiempo (Open-Meteo, sin cuenta); los tipos de letra (Google Fonts); y el número de la última versión (GitHub).
+- El panel no envía mis datos a ningún sitio. Si conecto Google Calendar, lee mi agenda directamente de Google; si no, a Google solo se le pide el programa de acceso al abrir Ajustes en la dirección publicada. Aparte de eso, a internet solo salen tres consultas: la ciudad, para buscarla y ver el tiempo (Open-Meteo, sin cuenta); los tipos de letra (Google Fonts); y el número de la última versión (GitHub).

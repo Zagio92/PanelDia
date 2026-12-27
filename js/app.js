@@ -20,9 +20,16 @@
   const almacen = {
     leer(k, def) { try { const v = localStorage.getItem('panel2:' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } },
     guardar(k, v) { try { localStorage.setItem('panel2:' + k, JSON.stringify(v)); } catch (e) {} },
+    borrar(k) { try { localStorage.removeItem('panel2:' + k); } catch (e) {} },
     // Borra lo marcado y apuntado. Los ajustes y la personalización se conservan.
-    borrarTodo() { const conservar = ['ajustes', 'secciones', 'nombres', 'orden', 'sinEjemplos', 'tema'].map((k) => 'panel2:' + k); try { Object.keys(localStorage).filter((k) => k.startsWith('panel2:') && !conservar.includes(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
+    borrarTodo() { const conservar = ['ajustes', 'secciones', 'nombres', 'orden', 'sinEjemplos', 'tema', 'google'].map((k) => 'panel2:' + k); try { Object.keys(localStorage).filter((k) => k.startsWith('panel2:') && !conservar.includes(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
   };
+
+  // La agenda leída de Google Calendar en este navegador sustituye a la de ejemplo y a datos/mi-calendario.js
+  const esAgenda = (g) => !!g && Array.isArray(g.calendarios) && Array.isArray(g.eventos);
+  const CAL_DE_PARTIDA = P.calendario;
+  const deGoogle = almacen.leer('google', null);
+  if (esAgenda(deGoogle)) P.calendario = deGoogle;
 
   // «Eliminar los datos de ejemplo» (Ajustes): vacía solo las partes que siguen siendo las de ejemplo.
   // Lo tuyo no cambia: ni datos/, ni lo que has añadido o editado en el panel.
@@ -38,7 +45,7 @@
     vaciar('dinero', { presupuesto: 0, categorias: E.dinero.categorias.map((c) => ({ ...c, presupuesto: 0 })), gastos: [], mesPasadoHastaHoy: 0 });
     vaciar('habitos', E.habitos.filter((h) => misHabitos.includes(h.id)).map((h) => ({ ...h, dias: {} })));
     vaciar('gente', E.gente.filter((p) => misPersonas.includes(p.id)));
-    if (P.calendario.fuente === 'ejemplo') P.calendario.eventos = [];
+    if (CAL_DE_PARTIDA.fuente === 'ejemplo') CAL_DE_PARTIDA.eventos = [];
   }
   const sinDatos = (que) => `<div class="vacio-tarjeta"><p>Aún no hay datos. Dile a Claude: «pon ${que}».</p></div>`;
 
@@ -192,10 +199,11 @@
   }
 
   // ── Agenda ───────────────────────────────────────────────────────────
-  const CAL = P.calendario;
-  const NOMBRE_CAL = {google: 'Google Calendar', outlook: 'Outlook', ical: 'Tu calendario'}[CAL.fuente] || 'Google Calendar';
+  let CAL = P.calendario;
+  const nombreCal = () => ({ google: 'Google Calendar', outlook: 'Outlook', ical: 'Tu calendario' }[CAL.fuente] || 'Google Calendar');
+  const conGoogle = () => CAL !== CAL_DE_PARTIDA; // conectado desde Ajustes
   const colorCal = (id) => colorVar((CAL.calendarios.find((c) => c.id === id) || {}).color);
-  const delCalendario = CAL.eventos.map((e) => ({ ...e, ini: desdeIso(e.inicio), fin: e.fin ? desdeIso(e.fin) : null }));
+  let delCalendario = [];
   const nombreCumple = (t) => String(t).replace(/^cumple(años)?\s+(de\s+)?/i, '').trim() || String(t);
   // Cumpleaños del calendario que no están ya en «Gente que importa»
   const cumplesDelCalendario = () => {
@@ -203,15 +211,16 @@
     return delCalendario.filter((e) => e.calendario === 'cumples' && !ya.has(sinAcentos(nombreCumple(e.titulo)) + iso(e.ini).slice(5)));
   };
   // La agenda que se pinta: el calendario más los cumpleaños de «Gente que importa»
-  let eventos = [];
+  let eventos = [], deHoy = [];
   function montarEventos() {
+    delCalendario = CAL.eventos.map((e) => ({ ...e, ini: desdeIso(e.inicio), fin: e.fin ? desdeIso(e.fin) : null }));
     const a = HOY.getFullYear();
     const deGente = (activa('gente') ? PERSONAS.todos() : []).filter((p) => p.cumple).flatMap((p) => [a - 1, a, a + 1].map((x) => ({ titulo: 'Cumple de ' + p.nombre, calendario: 'cumples', ini: cumpleEn(p, x), fin: null, todoElDia: true })));
     eventos = [...delCalendario.filter((e) => e.calendario !== 'cumples'), ...cumplesDelCalendario(), ...deGente].sort((x, y) => x.ini - y.ini);
+    deHoy = eventosDe(HOY).filter((e) => !e.todoElDia);
   }
-  montarEventos();
   const eventosDe = (d) => eventos.filter((e) => iso(e.ini) === iso(d));
-  const deHoy = eventosDe(HOY).filter((e) => !e.todoElDia);
+  montarEventos();
 
   // ── Tiempo (Open-Meteo, sin clave). Solo sale a internet la ciudad. ──
   const TIEMPO_EJEMPLO = {
@@ -458,7 +467,7 @@
     const real = CAL.fuente !== 'ejemplo';
     const act = CAL.actualizado ? desdeIso(CAL.actualizado) : null;
     $('#sync').innerHTML = `<span class="sync-punto ${real ? 'ok' : ''}"></span>
-      <div><strong>${NOMBRE_CAL}</strong><small>${real && act ? 'Actualizado ' + cuando(diasEntre(HOY, act)) + ' a las ' + hm(act) : SIN_EJEMPLOS ? 'Sin conectar' : 'Agenda de ejemplo'}</small></div>`;
+      <div><strong>${nombreCal()}</strong><small>${real && act ? 'Actualizado ' + cuando(diasEntre(HOY, act)) + ' a las ' + hm(act) : SIN_EJEMPLOS ? 'Sin conectar' : 'Agenda de ejemplo'}</small></div>`;
   }
 
   // ── Hoy ──────────────────────────────────────────────────────────────
@@ -484,7 +493,9 @@
 
     const lineas = [];
     const agenda = activa('calendario');
+    const todoElDia = eventosDe(HOY).filter((e) => e.todoElDia && e.calendario !== 'cumples');
     if (agenda) lineas.push(`${ico('calendario')}<span>${deHoy.length ? `Hoy tienes <b>${deHoy.length} ${deHoy.length === 1 ? 'cosa' : 'cosas'}</b>` : 'Hoy no tienes nada'} en la agenda y <b>${duracion(libreMin)} libres</b> entre las 8 y las 22.</span>`);
+    if (agenda && todoElDia.length) lineas.push(`${ico('calendario')}<span>Todo el día: <b>${todoElDia.slice(0, 2).map((e) => esc(e.titulo)).join('</b> y <b>')}</b>${todoElDia.length > 2 ? ` y ${todoElDia.length - 2} más` : ''}.</span>`);
     if (agenda && ahoraEv) lineas.push(`${ico('reloj')}<span>Ahora: <b>${esc(ahoraEv.titulo)}</b>${siguiente ? `. Después, <b>${esc(siguiente.titulo)}</b> a las ${hm(siguiente.ini)}` : ''}.</span>`);
     else if (agenda && siguiente) { const m = Math.round((siguiente.ini - AHORA) / 6e4); lineas.push(`${ico('reloj')}<span>Lo siguiente: <b>${esc(siguiente.titulo)}</b> ${m < 90 ? `en <b>${m} min</b>` : `a las <b>${hm(siguiente.ini)}</b>`}.</span>`); }
     if (tiempo && tiempo.lluviaDesde !== null && tiempo.lluviaDesde !== undefined) lineas.push(`${ico('paraguas')}<span><b>Lluvia desde las ${tiempo.lluviaDesde}:00</b>: coge paraguas.</span>`);
@@ -553,13 +564,15 @@
     const vista = estado.vistaCal;
     const real = CAL.fuente !== 'ejemplo';
     const extra = `<div class="t-acciones">
-      <span class="insignia-google" title="${real ? 'Tu agenda de verdad' : 'Dile a Claude «actualiza el panel» para ver tu agenda'}">${ico('google')}${NOMBRE_CAL}</span>
+      ${conGoogle() || !real ? `<button type="button" class="insignia-google" data-google ${googleOcupado ? 'disabled' : ''} title="${conGoogle() ? 'Volver a leer tu Google Calendar' : 'Ver tu agenda de verdad'}">${ico('google')}${googleOcupado ? 'Leyendo…' : conGoogle() ? 'Actualizar' : 'Conectar'}</button>`
+        : `<span class="insignia-google" title="Tu agenda de verdad">${ico('google')}${nombreCal()}</span>`}
       <div class="segmento" role="tablist">
         <button role="tab" data-vista="semana" aria-selected="${vista === 'semana'}">Semana</button>
         <button role="tab" data-vista="mes" aria-selected="${vista === 'mes'}">Mes</button>
       </div></div>`;
     el.innerHTML = cabecera('calendario', 'Calendario', extra) + (vista === 'semana' ? vistaSemana() : vistaMes()) +
       `<div class="leyenda">${CAL.calendarios.map((c) => `<span><i style="background:${colorVar(c.color)}"></i>${esc(c.nombre)}</span>`).join('')}</div>`;
+    const g = $('[data-google]', el); if (g) g.addEventListener('click', () => (conGoogle() ? leerGoogle() : abrirGoogle()));
     $$('.segmento button', el).forEach((b) => b.addEventListener('click', () => {
       estado.vistaCal = b.dataset.vista; almacen.guardar('vistaCal', estado.vistaCal); pintarCalendario();
     }));
@@ -576,7 +589,7 @@
       cols.push(`<div class="sem-dia ${esHoy ? 'hoy' : ''} ${pasado ? 'pasado' : ''}">
         <div class="sem-cab"><small>${DIAS[d.getDay()].slice(0, 3)}</small><strong>${d.getDate()}</strong></div>
         <div class="sem-evs">${evs.map((e, k) => e.todoElDia
-          ? `<div class="sem-ev todo" style="--c:${colorCal(e.calendario)};--i:${k}">${ico('regalo')}<b>${esc(e.titulo)}</b></div>`
+          ? `<div class="sem-ev todo" style="--c:${colorCal(e.calendario)};--i:${k}">${ico(e.calendario === 'cumples' ? 'regalo' : 'calendario')}<b>${esc(e.titulo)}</b></div>`
           : `<div class="sem-ev ${e.fin && e.fin <= AHORA ? 'hecho' : ''}" style="--c:${colorCal(e.calendario)};--i:${k}"><small>${hm(e.ini)}</small><b>${esc(e.titulo)}</b></div>`).join('') || '<div class="sem-vacio">Libre</div>'}</div>
       </div>`);
     }
@@ -596,7 +609,7 @@
       celdas.push(`<div class="mes-dia ${fuera ? 'fuera' : ''} ${iso(d) === iso(HOY) ? 'hoy' : ''} ${d < HOY ? 'pasado' : ''}">
         <strong>${d.getDate()}</strong>
         ${cumple ? `<span class="mes-cumple">${ico('regalo')}${esc(nombreCumple(cumple.titulo))}</span>` : ''}
-        <span class="mes-puntos">${evs.filter((e) => !e.todoElDia).slice(0, 5).map((e) => `<i style="background:${colorCal(e.calendario)}"></i>`).join('')}</span>
+        <span class="mes-puntos">${evs.filter((e) => e.calendario !== 'cumples').slice(0, 5).map((e) => `<i style="background:${colorCal(e.calendario)}"></i>`).join('')}</span>
       </div>`);
     }
     return `<div class="mes">
@@ -766,6 +779,7 @@
     const limpiar = () => { turno++; lista.innerHTML = ''; estadoTxt.textContent = ''; };
     const abrir = (aSecciones) => {
       limpiar();
+      pintarGoogle(); window.GOOGLE_CAL.preparar().catch(() => {});
       elegida = actual();
       $('#interruptores').innerHTML = seccionesOrdenadas().map(([id, txt, ic]) => `<label class="interruptor"><span>${ico(ic)}${esc(txt)}</span><input type="checkbox" role="switch" data-interruptor="${id}" ${activa(id) ? 'checked' : ''}></label>`).join('');
       form.elements.nombre.value = P.persona.nombre;
@@ -799,6 +813,7 @@
     $('#abrir-ajustes').addEventListener('click', () => abrir());
     $('#menu-ajustes').innerHTML = ico('ajustes') + '<span>Ajustes</span>';
     $('#menu-ajustes').addEventListener('click', () => { $('#modal-menu').close(); abrir(); });
+    abrirGoogle = () => { abrir(); $('#google-titulo').scrollIntoView({ block: 'start' }); };
     $('#nada-ajustes').addEventListener('click', () => abrir(true));
     $('#ajustes-cerrar').innerHTML = ico('cerrar');
     $('#ajustes-cerrar').addEventListener('click', () => m.close());
@@ -836,6 +851,72 @@
       const t = await cargarTiempo();
       if (P.persona.lat === nueva.lat && P.persona.lon === nueva.lon) { TIEMPO = t; pintarHoy(t); }
     });
+  }
+
+  // ── Google Calendar ──────────────────────────────────────────────────
+  let googleOcupado = false;
+  let abrirGoogle = () => {}; // abre Ajustes en este apartado
+  const FALLOS_GOOGLE = {
+    'no-disponible': 'La conexión con Google solo funciona en la dirección publicada del panel.',
+    'sin-conexion': 'No he podido hablar con Google. Comprueba la conexión y prueba otra vez.',
+    'ventana-bloqueada': 'El navegador ha bloqueado la ventana de Google. Permite las ventanas emergentes en esta página y prueba otra vez.',
+    cancelado: 'No se ha terminado de dar el permiso en Google. No ha cambiado nada.',
+    denegado: 'Google no ha dado el permiso. No ha cambiado nada.',
+    incompleto: 'Faltan permisos. Prueba otra vez y marca las dos casillas que enseña Google.',
+    caducado: 'El permiso de Google ha caducado. Pulsa «Actualizar».',
+    'sin-acceso': 'Google no deja leer el calendario. Comprueba que la API de Google Calendar está activada.',
+    google: 'Google ha dado un error. Prueba otra vez dentro de un rato.',
+  };
+  function pintarGoogle(mensaje) {
+    const si = conGoogle(), G2 = window.GOOGLE_CAL;
+    const puede = G2.listoParaUsar() && G2.direccionValida();
+    const act = si ? desdeIso(CAL.actualizado) : null;
+    $('#google-texto').textContent = mensaje || (googleOcupado ? 'Leyendo tu agenda…'
+      : si ? `Conectado${CAL.cuenta ? ' con ' + CAL.cuenta : ''}. Leído ${cuando(diasEntre(HOY, act))} a las ${hm(act)}.`
+      : !G2.listoParaUsar() ? 'Todavía no se puede conectar: falta crear el identificador del panel en Google.'
+      : !puede ? FALLOS_GOOGLE['no-disponible']
+      : 'Enseña aquí tu agenda de verdad. El panel solo puede leerla, y se guarda en este navegador.');
+    const b = $('#google-boton');
+    b.textContent = si ? 'Actualizar' : 'Conectar Google Calendar';
+    b.disabled = googleOcupado || !puede;
+    $('#google-quitar').hidden = !si;
+    $('#google-quitar').disabled = googleOcupado;
+  }
+  function ponerAgenda(agenda) {
+    CAL = agenda;
+    montarEventos();
+    pintarLateral(); pintarHoy(TIEMPO); pintarCalendario(); pintarSalud(); pintarGente(); pintarDatos(); contarNumeros();
+  }
+  // Con «callado» solo se actualiza si el permiso sigue vigente, y no se avisa de los fallos
+  async function leerGoogle(callado = false) {
+    const G2 = window.GOOGLE_CAL;
+    if (googleOcupado || callado && !G2.vigente()) return;
+    let mensaje = '';
+    googleOcupado = true; pintarGoogle(); if (!callado) pintarCalendario();
+    try {
+      if (!G2.vigente()) { await G2.preparar(); await G2.pedirPermiso(conGoogle() ? CAL.cuenta : ''); }
+      const lunes = masDias(HOY, -((HOY.getDay() + 6) % 7)), primero = new Date(HOY.getFullYear(), HOY.getMonth(), 1);
+      const primeraCelda = masDias(primero, -((primero.getDay() + 6) % 7));
+      const { fallidos, ...agenda } = await G2.leer(primeraCelda < lunes ? primeraCelda : lunes, masDias(HOY, 60));
+      almacen.guardar('google', agenda);
+      googleOcupado = false; ponerAgenda(agenda);
+      if (!callado) avisar(fallidos ? 'Agenda actualizada, salvo algún calendario' : 'Agenda actualizada');
+    } catch (e) {
+      if (!callado) { mensaje = FALLOS_GOOGLE[e.motivo] || FALLOS_GOOGLE.google; if (!$('#modal-ajustes').open) avisar(mensaje, 6000); }
+    }
+    googleOcupado = false; pintarGoogle(mensaje); pintarCalendario();
+  }
+  function prepararGoogle() {
+    const G2 = window.GOOGLE_CAL;
+    $('#google-boton').addEventListener('click', () => leerGoogle());
+    $('#google-quitar').addEventListener('click', async () => {
+      if (!await confirmar('¿Desconectar Google Calendar?', 'La agenda leída se borrará de este navegador. En tu Google Calendar no cambia nada.', 'Desconectar')) return;
+      G2.olvidar(); almacen.borrar('google'); ponerAgenda(CAL_DE_PARTIDA); pintarGoogle();
+    });
+    if (conGoogle()) G2.preparar().catch(() => {});
+    // Al volver al panel, si el permiso sigue vigente, se vuelve a leer solo
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && conGoogle() && Date.now() - desdeIso(CAL.actualizado) > 5 * 6e4) leerGoogle(true); });
+    pintarGoogle();
   }
 
   // ── Suscripciones ────────────────────────────────────────────────────
@@ -1170,9 +1251,9 @@
   }
 
   let tAviso;
-  function avisar(txt) {
+  function avisar(txt, ms = 2200) {
     const a = $('#aviso'); a.textContent = txt; a.classList.add('visible');
-    clearTimeout(tAviso); tAviso = setTimeout(() => a.classList.remove('visible'), 2200);
+    clearTimeout(tAviso); tAviso = setTimeout(() => a.classList.remove('visible'), ms);
   }
 
   function contarNumeros() {
@@ -1205,6 +1286,7 @@
   prepararTema();
   prepararModal();
   prepararAjustes();
+  prepararGoogle();
   prepararHabito();
   prepararPersona();
   prepararVence();

@@ -129,6 +129,14 @@
         <button type="submit" class="boton boton-fuerte">Guardar</button>
       </div>
     </form>
+    <section class="ajustes-secciones" aria-labelledby="google-titulo">
+      <h4 id="google-titulo">Google Calendar</h4>
+      <p class="ajustes-nota" id="google-texto" role="status" aria-live="polite"></p>
+      <div class="google-botones">
+        <button type="button" class="boton boton-fuerte" id="google-boton"></button>
+        <button type="button" class="boton boton-suave" id="google-quitar">Desconectar</button>
+      </div>
+    </section>
     <section class="ajustes-secciones" id="ajustes-secciones" aria-labelledby="secciones-titulo">
       <h4 id="secciones-titulo">Secciones</h4>
       <p class="ajustes-nota">Elige qué quieres ver. El cambio es inmediato y, al apagar una sección, sus datos no se borran.</p>
@@ -209,6 +217,7 @@
   <!-- Tus datos: solo están en este ordenador (carpeta datos/, fuera de Git). Si faltan, se ven los de ejemplo. -->
   <script src="datos/mis-datos.js"></script>
   <script src="datos/mi-calendario.js"></script>
+  <script src="js/google.js"></script>
   <script src="js/graficos.js"></script>
   <script src="js/app.js"></script>
 </body>

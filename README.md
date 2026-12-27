@@ -17,7 +17,9 @@ Doble clic en `index.html`. No hay que instalar nada.
 Todo se guarda en tu navegador. **Restablecer los datos de ejemplo** (abajo del todo) lo deja como al principio.
 
 ## Tu calendario de verdad
-Abre la carpeta en Claude Code y dile: **«actualiza el panel»**. Necesita una de estas tres cosas: el conector de Google Calendar, el de Microsoft 365 (Outlook y Teams) o el enlace iCal de tu calendario en `datos/calendario-secreto.txt`. La guía lo explica paso a paso.
+En la dirección publicada del panel: **Ajustes → Conectar Google Calendar**. El panel solo puede leer tu agenda, la guarda en ese navegador y la vuelve a leer con **Actualizar**. Se conecta una vez en cada dispositivo.
+
+Si abres el panel con doble clic en tu ordenador, hay otra forma. Abre la carpeta en Claude Code y dile: **«actualiza el panel»**. Necesita una de estas tres cosas: el conector de Google Calendar, el de Microsoft 365 (Outlook y Teams) o el enlace iCal de tu calendario en `datos/calendario-secreto.txt`. La guía lo explica paso a paso.
 
 ## Tus datos
 Todo lo que ves son datos de ejemplo. Dile a Claude Code: «Vamos a cambiar los datos de ejemplo por los míos. Pregúntame uno a uno».
