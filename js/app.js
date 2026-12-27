@@ -31,9 +31,9 @@
     const E = P.ejemplo || {};
     const editados = (clave) => Object.keys((almacen.leer(clave, null) || {}).editados || {});
     const vaciar = (clave, vacio) => { if (P[clave] === E[clave]) P[clave] = vacio; };
-    const misHabitos = editados('habitosLista'), misPersonas = editados('personas');
+    const misHabitos = editados('habitosLista'), misPersonas = editados('personas'), misVence = editados('venceLista');
     vaciar('persona', { ...P.persona, nombre: '', foco: '' }); // la ciudad se queda, para el tiempo
-    vaciar('vence', []); vaciar('suscripciones', []); vaciar('ahorro', []); vaciar('objetivos', []);
+    vaciar('vence', E.vence.filter((v) => misVence.includes(v.id))); vaciar('suscripciones', []); vaciar('ahorro', []); vaciar('objetivos', []);
     vaciar('salud', { sueno: [], peso: [] });
     vaciar('dinero', { presupuesto: 0, categorias: E.dinero.categorias.map((c) => ({ ...c, presupuesto: 0 })), gastos: [], mesPasadoHastaHoy: 0 });
     vaciar('habitos', E.habitos.filter((h) => misHabitos.includes(h.id)).map((h) => ({ ...h, dias: {} })));
@@ -165,6 +165,8 @@
   // El 29 de febrero se celebra el 28 los años que no son bisiestos
   const cumpleEn = (p, anio) => { const [m, d] = p.cumple.split('-').map(Number); return new Date(anio, m - 1, Math.min(d, new Date(anio, m, 0).getDate())); };
   const proximoCumple = (p) => { let a = HOY.getFullYear(); if (cumpleEn(p, a) < HOY) a++; return { fecha: cumpleEn(p, a), edad: p.anio ? a - p.anio : null }; };
+
+  const VENCE = listaEditable('venceLista', (P.vence || []).filter((v) => v && v.id && v.fecha));
 
   // Pregunta antes de borrar. Devuelve true solo si se acepta.
   function confirmar(titulo, texto, boton) {
@@ -353,7 +355,7 @@
     if (agenda && ahoraEv) lineas.push(`${ico('reloj')}<span>Ahora: <b>${esc(ahoraEv.titulo)}</b>${siguiente ? `. Después, <b>${esc(siguiente.titulo)}</b> a las ${hm(siguiente.ini)}` : ''}.</span>`);
     else if (agenda && siguiente) { const m = Math.round((siguiente.ini - AHORA) / 6e4); lineas.push(`${ico('reloj')}<span>Lo siguiente: <b>${esc(siguiente.titulo)}</b> ${m < 90 ? `en <b>${m} min</b>` : `a las <b>${hm(siguiente.ini)}</b>`}.</span>`); }
     if (tiempo && tiempo.lluviaDesde !== null && tiempo.lluviaDesde !== undefined) lineas.push(`${ico('paraguas')}<span><b>Lluvia desde las ${tiempo.lluviaDesde}:00</b>: coge paraguas.</span>`);
-    if (activa('vence') && vencePronto) { const n = diasEntre(HOY, desdeIso(vencePronto.fecha)); lineas.push(`${ico('aviso')}<span><b>${n === 0 ? 'Hoy' : n + ' días'}</b> para: ${esc(vencePronto.que.toLowerCase())}.</span>`); }
+    if (activa('vence') && vencePronto) { const n = diasEntre(HOY, desdeIso(vencePronto.fecha)); lineas.push(`${ico('aviso')}<span>${n < 0 ? `<b>Se ha pasado</b>: ${esc(vencePronto.que)}` : n === 0 ? `<b>Hoy vence</b>: ${esc(vencePronto.que)}` : `<b>${n === 1 ? '1 día' : n + ' días'}</b> para: ${esc(vencePronto.que)}`}.</span>`); }
     if (activa('gente') && cumple) lineas.push(`${ico('regalo')}<span>${esc(cumple.titulo)} <b>${cuando(diasEntre(HOY, cumple.ini))}</b>.</span>`);
 
     const fecha = `${cap(DIAS[HOY.getDay()])}, ${HOY.getDate()} de ${MESES[HOY.getMonth()]} · semana ${semanaIso(HOY)}`;
@@ -471,28 +473,69 @@
   }
 
   // ── Lo que vence ─────────────────────────────────────────────────────
-  const venceOrdenado = () => [...P.vence].sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const venceOrdenado = () => VENCE.todos().sort((a, b) => a.fecha.localeCompare(b.fecha));
   function pintarVence() {
     const el = $('#vence');
     const lista = venceOrdenado().sort((a, b) => (estado.vence[a.id] ? 1 : 0) - (estado.vence[b.id] ? 1 : 0));
-    if (!lista.length) { el.innerHTML = cabecera('vence', 'Lo que vence') + sinDatos('lo que me vence: seguros, ITV, DNI…'); return; }
+    const boton = `<button class="boton boton-fuerte" data-nuevo-vence>${ico('mas')}Añadir</button>`;
     const mes = lista.filter((v) => !estado.vence[v.id] && diasEntre(HOY, desdeIso(v.fecha)) <= 31).length;
-    el.innerHTML = cabecera('vence', 'Lo que vence', chip(`${mes} este mes`, mes ? 'chip-aviso' : '')) +
+    el.innerHTML = cabecera('vence', 'Lo que vence', `<div class="t-acciones">${mes ? chip(`${mes} en 31 días`, 'chip-aviso') : ''}${boton}</div>`) +
+      (lista.length ? '' : '<div class="vacio-tarjeta"><p>No hay nada pendiente. Añade un seguro, la ITV o lo que no quieras olvidar.</p></div>') +
       `<ul class="vence-lista">${lista.map((v, i) => {
         const n = diasEntre(HOY, desdeIso(v.fecha));
         const hecho = !!estado.vence[v.id];
         const nivel = hecho ? 'hecho' : n <= 7 ? 'urgente' : n <= 31 ? 'pronto' : 'tranquilo';
         return `<li class="vence ${nivel}" style="--i:${i}">
-          <div class="vence-dias"><strong>${hecho ? ico('check') : n}</strong><small>${hecho ? 'hecho' : n === 1 ? 'día' : 'días'}</small></div>
-          <div class="vence-texto"><b>${ico(v.tipo)}${esc(v.que)}</b><span>${esc(v.detalle)}</span><small>${cap(DIAS[desdeIso(v.fecha).getDay()])}, ${fechaCorta(desdeIso(v.fecha))}</small></div>
-          <button class="boton-check ${hecho ? 'si' : ''}" data-id="${v.id}" aria-label="${hecho ? 'Marcar como pendiente' : 'Marcar como hecho'}">${ico('check')}</button>
+          <div class="vence-dias"><strong>${hecho ? ico('check') : Math.abs(n)}</strong><small>${hecho ? 'hecho' : n < 0 ? 'tarde' : n === 1 ? 'día' : 'días'}</small></div>
+          <div class="vence-texto"><b>${ico(v.tipo)}${esc(v.que)}</b>${v.detalle ? `<span>${esc(v.detalle)}</span>` : ''}<small>${cap(DIAS[desdeIso(v.fecha).getDay()])}, ${fechaCorta(desdeIso(v.fecha))}</small></div>
+          <button class="boton-editar" data-editar="${esc(v.id)}" aria-label="Editar ${esc(v.que)}">${ico('lapiz')}</button>
+          <button class="boton-check ${hecho ? 'si' : ''}" data-id="${esc(v.id)}" aria-label="${hecho ? 'Marcar como pendiente' : 'Marcar como hecho'}">${ico('check')}</button>
         </li>`;
       }).join('')}</ul>`;
+    $('[data-nuevo-vence]', el).addEventListener('click', () => abrirVence());
+    $$('[data-editar]', el).forEach((b) => b.addEventListener('click', () => abrirVence(b.dataset.editar)));
     $$('.boton-check', el).forEach((b) => b.addEventListener('click', () => {
       const id = b.dataset.id;
       if (estado.vence[id]) delete estado.vence[id]; else { estado.vence[id] = true; avisar('Hecho. Uno menos.'); }
       almacen.guardar('vence', estado.vence); pintarVence(); pintarHoy(TIEMPO);
     }));
+  }
+
+  // Ventana para añadir o editar un vencimiento
+  const TIPOS_VENCE = { coche: 'Coche', casa: 'Casa', papeles: 'Papeles', salud: 'Salud', dinero: 'Dinero', reloj: 'Otros' };
+  let venceAbierto = null; // id del que se edita, o null si es nuevo
+  function abrirVence(id = null) {
+    const v = VENCE.todos().find((x) => x.id === id);
+    venceAbierto = v ? v.id : null;
+    const form = $('#form-vence');
+    form.reset();
+    $('#vence-error').textContent = '';
+    $('#vence-titulo').textContent = v ? 'Editar vencimiento' : 'Nuevo vencimiento';
+    $('#vence-borrar').hidden = !v;
+    if (v) { form.elements.que.value = v.que; form.elements.fecha.value = v.fecha; form.elements.tipo.value = TIPOS_VENCE[v.tipo] ? v.tipo : 'reloj'; form.elements.detalle.value = v.detalle || ''; }
+    $('#modal-vence').showModal();
+  }
+  function prepararVence() {
+    const m = $('#modal-vence'), form = $('#form-vence');
+    $('#vence-tipo').innerHTML = Object.entries(TIPOS_VENCE).map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
+    const pintar = () => { pintarVence(); pintarHoy(TIEMPO); };
+    $('#vence-cancelar').addEventListener('click', () => m.close());
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const f = new FormData(form);
+      const datos = { que: String(f.get('que')).trim(), fecha: String(f.get('fecha')), tipo: f.get('tipo'), detalle: String(f.get('detalle')).trim() };
+      if (!datos.que) { $('#vence-error').textContent = 'Escribe qué vence.'; return; }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(datos.fecha)) { $('#vence-error').textContent = 'Elige una fecha.'; return; }
+      const era = venceAbierto;
+      if (era) VENCE.editar(era, datos); else VENCE.anadir(datos);
+      m.close(); pintar(); avisar(era ? 'Vencimiento guardado' : 'Vencimiento añadido');
+    });
+    $('#vence-borrar').addEventListener('click', async () => {
+      const v = VENCE.todos().find((x) => x.id === venceAbierto);
+      if (!v || !await confirmar('¿Borrar este vencimiento?', `Se borrará «${v.que}». No se puede deshacer.`, 'Borrar')) return;
+      VENCE.borrar(v.id); delete estado.vence[v.id]; almacen.guardar('vence', estado.vence);
+      m.close(); pintar(); avisar('Vencimiento borrado');
+    });
   }
 
   // ── Dinero ───────────────────────────────────────────────────────────
@@ -1028,9 +1071,10 @@
   prepararAjustes();
   prepararHabito();
   prepararPersona();
+  prepararVence();
   if (P.misDatos || SIN_EJEMPLOS) $('#restablecer').textContent = 'Borrar lo que he marcado y apuntado';
   $('#restablecer').addEventListener('click', async () => {
-    if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en hábitos y cumpleaños. Lo que has puesto en Ajustes se conserva. No se puede deshacer.', 'Borrar todo')) return;
+    if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en vencimientos, hábitos y cumpleaños. Lo que has puesto en Ajustes se conserva. No se puede deshacer.', 'Borrar todo')) return;
     almacen.borrarTodo(); location.reload();
   });
   // Si la dirección apunta a una sección apagada, va a la primera encendida

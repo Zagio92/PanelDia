@@ -129,6 +129,22 @@
     </form>
   </dialog>
 
+  <dialog class="modal" id="modal-vence" aria-labelledby="vence-titulo">
+    <form method="dialog" id="form-vence">
+      <h3 id="vence-titulo">Nuevo vencimiento</h3>
+      <label>Qué vence<input name="que" required maxlength="60" placeholder="Seguro del coche" autocomplete="off"></label>
+      <label>Fecha<input name="fecha" type="date" required></label>
+      <label>Tipo<select name="tipo" id="vence-tipo"></select></label>
+      <label>Detalle (opcional)<input name="detalle" maxlength="140" placeholder="Se renueva solo por 412 €" autocomplete="off"></label>
+      <p class="modal-error" id="vence-error" role="alert"></p>
+      <div class="modal-botones">
+        <button type="button" class="boton boton-peligro" id="vence-borrar">Borrar</button>
+        <button type="button" class="boton boton-suave" id="vence-cancelar">Cancelar</button>
+        <button type="submit" class="boton boton-fuerte">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog class="modal" id="modal-persona" aria-labelledby="persona-titulo">
     <form method="dialog" id="form-persona">
       <h3 id="persona-titulo">Nuevo cumpleaños</h3>
