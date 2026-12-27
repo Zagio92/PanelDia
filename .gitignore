@@ -1,2 +1,4 @@
 .DS_Store
 datos/
+# Copias de seguridad del panel: llevan datos personales
+panel-de-vida-*.json

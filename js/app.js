@@ -1040,6 +1040,86 @@
     });
   }
 
+  // ── Copia de seguridad ───────────────────────────────────────────────
+  // Un archivo con lo guardado en este navegador. Fuera quedan la agenda de Google (se conecta de nuevo) y «versionPedida».
+  // Todo lo que se guarde con una clave nueva tiene que estar también aquí, o no entrará en la copia.
+  const esObjeto = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const esLista = (...campos) => (v) => esObjeto(v) && (!v.editados || (esObjeto(v.editados) && Object.values(v.editados).every(esObjeto))) && [v.nuevos, v.borrados].every((x) => !x || Array.isArray(x)) && (v.nuevos || []).every((x) => esObjeto(x) && ['id', ...campos].every((k) => x[k] !== undefined && x[k] !== null));
+  const deTextos = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
+  const COPIA = {
+    ajustes: (v) => esObjeto(v) && typeof v.nombre === 'string' && typeof v.ciudad === 'string', secciones: esObjeto,
+    nombres: (v) => esObjeto(v) && deTextos(Object.values(v)), orden: deTextos, sinEjemplos: (v) => typeof v === 'boolean',
+    tema: (v) => ['dark', 'light'].includes(v), vistaCal: (v) => ['semana', 'mes'].includes(v), nota: (v) => typeof v === 'string',
+    gastos: (v) => Array.isArray(v) && v.every((g) => esObjeto(g) && typeof g.importe === 'number' && typeof g.fecha === 'string'),
+    vence: esObjeto, habitos: (v) => esObjeto(v) && Object.values(v).every(esObjeto),
+    tiposVence: esLista('nombre'), venceLista: esLista('que', 'fecha'), habitosLista: esLista('nombre'), personas: esLista('nombre'),
+    objetivosLista: esLista('nombre', 'hecho', 'meta'), huchasLista: esLista('nombre', 'tengo', 'meta'), suscripcionesLista: esLista('nombre', 'precio', 'cobro'),
+  };
+  // Un archivo estropeado o retocado no debe dejar el panel sin abrir: se mira cada dato antes de guardarlo.
+  const LIBRES = ['nombre', 'que', 'detalle', 'nota', 'desde', 'unidad', 'concepto', 'ciudad'], NUMEROS = ['importe', 'hecho', 'meta', 'tengo', 'precio', 'anio', 'lat', 'lon'], FECHAS = ['fecha', 'cobro', 'inicio', 'hasta'];
+  function datoSano(v, clave = '') {
+    if (v === null || typeof v === 'boolean') return true;
+    if (NUMEROS.includes(clave)) return Number.isFinite(v);
+    if (clave === 'cumple') return leerCumple(v) === v;
+    if (typeof v === 'number') return !LIBRES.includes(clave) && !FECHAS.includes(clave);
+    if (typeof v === 'string') return LIBRES.includes(clave) || (FECHAS.includes(clave) ? v === '' || (/^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))) : !/[<>"]/.test(v));
+    if (LIBRES.includes(clave) || FECHAS.includes(clave)) return false;
+    return Array.isArray(v) ? v.every((x) => datoSano(x)) : Object.entries(v).every(([k, x]) => !/[<>"]/.test(k) && datoSano(x, k));
+  }
+  function crearCopia() {
+    const datos = {};
+    Object.keys(COPIA).forEach((k) => { const v = almacen.leer(k, null); if (v !== null) datos[k] = v; });
+    return { tipo: 'copia-panel-de-vida', formato: 1, version: P.version, fecha: iso(new Date()), datos };
+  }
+  // Devuelve la copia, o un texto con lo que falla
+  function leerCopia(texto) {
+    let c;
+    try { c = JSON.parse(texto); } catch (e) { c = null; }
+    if (!esObjeto(c) || c.tipo !== 'copia-panel-de-vida' || !esObjeto(c.datos)) return 'Ese archivo no es una copia de este panel. No se ha cambiado nada.';
+    if (c.formato !== 1) return 'Esa copia es de una versión más nueva. Actualiza este panel y prueba otra vez.';
+    const datos = Object.fromEntries(Object.entries(c.datos).filter(([k, v]) => Object.hasOwn(COPIA, k) && v !== null));
+    if (!Object.entries(datos).every(([k, v]) => COPIA[k](v) && (k === 'nota' || k === 'nombres' || datoSano(v)))) return 'El archivo está dañado. No se ha cambiado nada.';
+    return { fecha: /^\d{4}-\d{2}-\d{2}$/.test(c.fecha) ? c.fecha : null, datos };
+  }
+  // Sustituye lo guardado por lo de la copia. Si algo falla (por ejemplo, no cabe), lo deja como estaba.
+  function ponerCopia(datos) {
+    const claves = Object.keys(COPIA).map((k) => 'panel2:' + k), antes = claves.map((k) => localStorage.getItem(k));
+    try {
+      claves.forEach((k) => localStorage.removeItem(k));
+      Object.entries(datos).forEach(([k, v]) => localStorage.setItem('panel2:' + k, JSON.stringify(v)));
+      return true;
+    } catch (e) {
+      claves.forEach((k) => localStorage.removeItem(k));
+      claves.forEach((k, i) => { if (antes[i] !== null) localStorage.setItem(k, antes[i]); });
+      return false;
+    }
+  }
+  function prepararCopia() {
+    const archivo = $('#copia-archivo'), estadoTxt = $('#copia-estado');
+    const decir = (texto, mal = false) => { estadoTxt.textContent = texto; estadoTxt.classList.toggle('mal', mal); };
+    $('#copia-crear').addEventListener('click', () => {
+      const copia = crearCopia(), nombre = `panel-de-vida-${copia.fecha}.json`;
+      const url = URL.createObjectURL(new Blob([JSON.stringify(copia, null, 1)], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = nombre; estadoTxt.after(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 6e4);
+      decir(`Copia creada: busca «${nombre}» en tus descargas. Lleva tus datos personales sin contraseña: no se la pases a nadie.`);
+    });
+    $('#copia-restaurar').addEventListener('click', () => { archivo.value = ''; archivo.click(); });
+    archivo.addEventListener('change', async () => {
+      const f = archivo.files[0];
+      if (!f) return;
+      const c = f.size > 2e7 ? 'Ese archivo es demasiado grande para ser una copia de este panel.' : leerCopia(await f.text().catch(() => ''));
+      if (typeof c === 'string') { decir(c, true); return; }
+      const dia = c.fecha ? ` del ${fechaCorta(desdeIso(c.fecha))} de ${c.fecha.slice(0, 4)}` : '';
+      if (!await confirmar('¿Restaurar esta copia?', `Lo que hay ahora en este dispositivo se cambiará por la copia${dia}. No se puede deshacer.`, 'Restaurar')) return;
+      if (!ponerCopia(c.datos)) { decir('No se ha podido guardar la copia en este navegador. Todo sigue como estaba.', true); return; }
+      try { sessionStorage.setItem('panel2:restaurada', '1'); } catch (e) {}
+      location.reload();
+    });
+    try { if (sessionStorage.getItem('panel2:restaurada')) { sessionStorage.removeItem('panel2:restaurada'); avisar('Copia restaurada', 4000); } } catch (e) {}
+  }
+
   // ── Google Calendar ──────────────────────────────────────────────────
   let googleOcupado = false;
   let abrirGoogle = () => {}; // abre Ajustes en este apartado
@@ -1548,6 +1628,7 @@
   aplicarSecciones();
   prepararTema();
   prepararTeclado();
+  prepararCopia();
   prepararModal();
   prepararAjustes();
   prepararGoogle();
