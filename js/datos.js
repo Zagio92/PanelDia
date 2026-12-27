@@ -97,9 +97,9 @@ window.PANEL = window.PANEL || {};
 
   // ── Ahorro ─────────────────────────────────────────────────────────────
   PANEL.ahorro = [
-    { nombre: 'Colchón para imprevistos', tengo: 8400, meta: 12000, nota: '4,2 de 6 meses de gastos', color: 'verde' },
-    { nombre: 'Viaje a Japón', tengo: 2480, meta: 4000, nota: 'Mayo de 2027', color: 'coral' },
-    { nombre: 'Coche nuevo', tengo: 3150, meta: 9000, nota: 'Entrada para 2028', color: 'azul' },
+    { id: 'colchon', nombre: 'Colchón para imprevistos', tengo: 8400, meta: 12000, nota: '4,2 de 6 meses de gastos', color: 'verde' },
+    { id: 'viaje', nombre: 'Viaje a Japón', tengo: 2480, meta: 4000, nota: 'Mayo de 2027', color: 'coral' },
+    { id: 'coche', nombre: 'Coche nuevo', tengo: 3150, meta: 9000, nota: 'Entrada para 2028', color: 'azul' },
   ];
 
   // ── Hábitos (últimos 182 días: 1 = hecho) ───────────────────────────────

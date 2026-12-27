@@ -40,7 +40,7 @@
     const vaciar = (clave, vacio) => { if (P[clave] === E[clave]) P[clave] = vacio; };
     const misHabitos = editados('habitosLista'), misPersonas = editados('personas'), misVence = editados('venceLista');
     vaciar('persona', { ...P.persona, nombre: '', foco: '' }); // la ciudad se queda, para el tiempo
-    vaciar('vence', E.vence.filter((v) => misVence.includes(v.id))); vaciar('suscripciones', []); vaciar('ahorro', []); vaciar('objetivos', E.objetivos.filter((o) => editados('objetivosLista').includes(o.id)));
+    vaciar('vence', E.vence.filter((v) => misVence.includes(v.id))); vaciar('suscripciones', []); vaciar('ahorro', E.ahorro.filter((a) => editados('huchasLista').includes(a.id))); vaciar('objetivos', E.objetivos.filter((o) => editados('objetivosLista').includes(o.id)));
     vaciar('salud', { sueno: [], peso: [] });
     vaciar('dinero', { presupuesto: 0, categorias: E.dinero.categorias.map((c) => ({ ...c, presupuesto: 0 })), gastos: [], mesPasadoHastaHoy: 0 });
     vaciar('habitos', E.habitos.filter((h) => misHabitos.includes(h.id)).map((h) => ({ ...h, dias: {} })));
@@ -196,6 +196,7 @@
     });
   };
   const OBJETIVOS = listaEditable('objetivosLista', conId(P.objetivos));
+  const HUCHAS = listaEditable('huchasLista', conId(P.ahorro));
 
   // Números escritos a la española: 1.284,50 · 1284,5 · 1284.5
   const cifra = (n) => new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2, useGrouping: 'always' }).format(n);
@@ -1312,15 +1313,32 @@
   // ── Ahorro ───────────────────────────────────────────────────────────
   function pintarAhorro() {
     const el = $('#ahorro');
-    if (!P.ahorro.length) { el.innerHTML = cabecera('ahorro', 'Huchas') + sinDatos('mis huchas de ahorro'); return; }
-    const total = P.ahorro.reduce((s, a) => s + a.tengo, 0);
-    el.innerHTML = cabecera('ahorro', 'Huchas', chip(eur(total) + ' ahorrados')) +
-      `<ul class="huchas">${P.ahorro.map((a, i) => {
+    const lista = HUCHAS.todos();
+    const total = lista.reduce((s, a) => s + a.tengo, 0);
+    const boton = `<button class="boton boton-fuerte" data-nuevo>${ico('mas')}Hucha</button>`;
+    el.innerHTML = cabecera('ahorro', 'Huchas', `<div class="t-acciones">${lista.length ? chip(eur(total) + ' ahorrados') : ''}${boton}</div>`) +
+      (lista.length ? '' : '<div class="vacio-tarjeta"><p>Aún no hay huchas. Añade una para cada cosa por la que ahorras.</p></div>') +
+      `<ul class="huchas">${lista.map((a, i) => {
         const p = a.tengo / a.meta;
-        return `<li style="--i:${i};--c:${colorVar(a.color)}">${G.anillo(p, { tam: 58, grosor: 6, color: colorVar(a.color), centro: `<text x="29" y="33" text-anchor="middle" class="anillo-texto">${Math.round(p * 100)}%</text>` })}
-          <div><b>${esc(a.nombre)}</b><span>${eur(a.tengo)} de ${eur(a.meta)}</span><small>${esc(a.nota)}</small></div></li>`;
+        return `<li style="--i:${i};--c:${colorVar(a.color)}">${G.anillo(Math.min(1, p), { tam: 58, grosor: 6, color: colorVar(a.color), centro: `<text x="29" y="33" text-anchor="middle" class="anillo-texto">${Math.floor(p * 100)}%</text>` })}
+          <div><b>${esc(a.nombre)}</b><span>${eur(a.tengo, !Number.isInteger(a.tengo))} de ${eur(a.meta, !Number.isInteger(a.meta))}</span><small>${esc(a.nota)}</small></div>
+          <button class="boton-editar" data-editar="${esc(a.id)}" aria-label="Editar la hucha ${esc(a.nombre)}">${ico('lapiz')}</button></li>`;
       }).join('')}</ul>`;
+    conectarLista(el, abrirHucha);
   }
+  const abrirHucha = ventana('hucha', HUCHAS, {
+    nuevo: 'Nueva hucha', editar: 'Editar hucha', borrar: '¿Borrar esta hucha?', guardado: 'Hucha guardada', anadido: 'Hucha añadida', borrado: 'Hucha borrada',
+    alNacer: () => ({}),
+    alAbrir: (a) => ({ ...a, tengo: cifra(a.tengo), meta: cifra(a.meta) }),
+    leer(d) {
+      const tengo = d.tengo ? leerNumero(d.tengo) : 0, meta = leerNumero(d.meta);
+      if (!d.nombre) return 'Escribe para qué ahorras.';
+      if (!(tengo >= 0)) return 'Pon lo que tienes en número, por ejemplo 250,50.';
+      if (!(meta > 0)) return 'Pon a cuánto quieres llegar, por ejemplo 4.000.';
+      return { nombre: d.nombre, tengo, meta, nota: d.nota };
+    },
+    pintar: () => pintarAhorro(),
+  });
 
   // ── Lo que dicen tus datos ───────────────────────────────────────────
   function pintarDatos() {
@@ -1423,7 +1441,7 @@
   prepararPersonalizar();
   if (P.misDatos || SIN_EJEMPLOS) $('#restablecer').textContent = 'Borrar lo que he marcado y apuntado';
   $('#restablecer').addEventListener('click', async () => {
-    if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en vencimientos, hábitos, cumpleaños y objetivos. Tus ajustes y la personalización se conservan. No se puede deshacer.', 'Borrar todo')) return;
+    if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en vencimientos, hábitos, cumpleaños, objetivos y huchas. Tus ajustes y la personalización se conservan. No se puede deshacer.', 'Borrar todo')) return;
     almacen.borrarTodo(); location.reload();
   });
   // Si la dirección apunta a una sección apagada, va a la primera encendida

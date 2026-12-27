@@ -235,6 +235,25 @@
     </form>
   </dialog>
 
+  <dialog class="modal" id="modal-hucha" aria-labelledby="hucha-titulo">
+    <form method="dialog" id="form-hucha">
+      <h3 id="hucha-titulo"></h3>
+      <label>Para qué ahorras<input name="nombre" required maxlength="40" placeholder="Viaje a Japón" autocomplete="off"></label>
+      <div class="modal-dos">
+        <label>Tengo<input name="tengo" inputmode="decimal" maxlength="14" placeholder="0" autocomplete="off"></label>
+        <label>Quiero llegar a<input name="meta" required inputmode="decimal" maxlength="14" placeholder="4.000" autocomplete="off"></label>
+      </div>
+      <label>Nota (opcional)<input name="nota" maxlength="60" placeholder="Mayo de 2027" autocomplete="off"></label>
+      <fieldset class="opciones"><legend>Color</legend><div class="opciones-fila" data-colores></div></fieldset>
+      <p class="modal-error" id="hucha-error" role="alert"></p>
+      <div class="modal-botones">
+        <button type="button" class="boton boton-peligro" id="hucha-borrar">Borrar</button>
+        <button type="button" class="boton boton-suave" id="hucha-cancelar">Cancelar</button>
+        <button type="submit" class="boton boton-fuerte">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog class="modal" id="modal-confirmar" aria-labelledby="confirmar-titulo" aria-describedby="confirmar-texto">
     <h3 id="confirmar-titulo"></h3>
     <p class="confirmar-texto" id="confirmar-texto"></p>
