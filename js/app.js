@@ -914,6 +914,7 @@
     abrirGoogle = () => { abrir(); $('#google-titulo').scrollIntoView({ block: 'start' }); };
     $('#nada-ajustes').addEventListener('click', () => abrir(true));
     $('#ajustes-cerrar').innerHTML = ico('cerrar');
+    $('#ajustes-version').textContent = P.version;
     $('#ajustes-cerrar').addEventListener('click', () => m.close());
     $('#ejemplos-texto').textContent = SIN_EJEMPLOS
       ? 'Los has eliminado. Si quieres volver a ver cómo queda el panel lleno, puedes recuperarlos.'

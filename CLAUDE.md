@@ -35,7 +35,7 @@ Cuando te lo diga, trae la última versión del programa desde GitHub (https://g
 4. Dime en una frase qué versión tengo ahora y qué ha cambiado.
 
 ## Reglas
-- Cada vez que publiques una versión nueva en GitHub, sube el número de `js/version.js`.
+- Cada vez que publiques una versión nueva en GitHub, sube el número de `js/version.js` y pon el mismo en los `?v=` de `index.html`: así el móvil no se queda con archivos antiguos guardados.
 - **El repositorio de GitHub es público.** Mis datos personales van solo en `datos/`, nunca en ningún archivo que se suba. Antes de cada push, comprueba que no va ninguno.
 - Antes de un cambio grande, **primero el plan** y espera a que te diga que sí.
 - **Un cambio cada vez.** Cuando funcione, guárdalo con un commit de Git con un mensaje en español.
