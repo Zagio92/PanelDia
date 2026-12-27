@@ -325,16 +325,41 @@
     for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
     return false;
   };
+  const EN_LA_WEB = location.protocol === 'https:' || location.hostname === 'localhost';
+  const ESPERA_VERSION = 10 * 6e4; // GitHub guarda los archivos publicados unos 10 minutos
+  const URL_APK = 'https://github.com/Zagio92/PanelDia/raw/apk/PanelDeVida.apk';
+  // Enseña el aviso de arriba. «accion» es el botón o el enlace, si lo lleva.
+  function avisarVersion(texto, accion) {
+    const el = $('#version-nueva'), span = document.createElement('span');
+    span.textContent = texto;
+    el.replaceChildren(span, ...(accion ? [accion] : []));
+    el.hidden = false;
+  }
+  // La app de Android abre el panel con ?apk=su número. Solo se avisa si esta versión del panel necesita una app más nueva.
+  function appAntigua() {
+    const n = params.get('apk') || '';
+    return /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(n) && esMayor(P.apk, n);
+  }
   async function comprobarVersion() {
+    if (appAntigua()) {
+      const a = document.createElement('a');
+      a.className = 'boton boton-fuerte'; a.href = URL_APK; a.textContent = 'Descargar';
+      avisarVersion('Hay una app nueva. Descárgala e instálala encima: tus datos se conservan.', a);
+      return;
+    }
     const ctl = new AbortController(); const reloj = setTimeout(() => ctl.abort(), 4000);
     try {
       const r = await fetch(URL_VERSION, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal });
       if (!r.ok) return;
       const m = (await r.text()).match(/^PANEL\.version = '(\d{1,4}\.\d{1,4}\.\d{1,4})';\s*$/m);
       if (!m || !esMayor(m[1], P.version)) return;
-      const el = $('#version-nueva');
-      el.textContent = `Hay una versión nueva (${m[1]}). Dile a Claude: «actualiza la versión»`;
-      el.hidden = false;
+      if (!EN_LA_WEB) { avisarVersion(`Hay una versión nueva (${m[1]}). Dile a Claude: «actualiza la versión»`); return; }
+      const pedida = almacen.leer('versionPedida', null) || {};
+      if (pedida.version === m[1] && Date.now() - pedida.hora < ESPERA_VERSION) { avisarVersion(`La versión ${m[1]} tardará unos minutos en llegar.`); return; }
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'boton boton-fuerte'; b.textContent = 'Actualizar';
+      b.addEventListener('click', () => { almacen.guardar('versionPedida', { version: m[1], hora: Date.now() }); location.reload(); });
+      avisarVersion(`Hay una versión nueva (${m[1]}).`, b);
     } catch (e) { /* sin conexión: no pasa nada */ } finally { clearTimeout(reloj); }
   }
 
@@ -1504,5 +1529,7 @@
   if (location.hash && seccionesActivas().length && !activa(location.hash.slice(1))) irA(seccionesActivas()[0][0]);
   requestAnimationFrame(() => { document.body.classList.add('listo'); animarEntrada(); });
   comprobarVersion();
+  // En el móvil el panel se queda abierto de un día para otro: al volver, se carga de nuevo para enseñar el día de hoy
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !params.get('hora') && iso(new Date()) !== iso(HOY) && !$('dialog[open]')) location.reload(); });
   if (!TIEMPO) cargarTiempo().then((t) => { TIEMPO = t; pintarHoy(t); $('#hoy').classList.add('visto'); });
 })();
