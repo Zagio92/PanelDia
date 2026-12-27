@@ -6,7 +6,7 @@ window.PANEL = window.PANEL || {};
 
 // Identificador del panel en Google Cloud. No es una contraseña: Google solo lo acepta desde la dirección publicada.
 // Aquí nunca va un «secreto de cliente».
-PANEL.googleId = '';
+PANEL.googleId = '411612916866-s098pohp02bisu5qajrhskthi0faobhv.apps.googleusercontent.com';
 
 window.GOOGLE_CAL = (function () {
   const PERMISOS = ['https://www.googleapis.com/auth/calendar.events.readonly', 'https://www.googleapis.com/auth/calendar.calendarlist.readonly'];
