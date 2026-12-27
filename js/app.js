@@ -22,7 +22,7 @@
     guardar(k, v) { try { localStorage.setItem('panel2:' + k, JSON.stringify(v)); } catch (e) {} },
     borrar(k) { try { localStorage.removeItem('panel2:' + k); } catch (e) {} },
     // Borra lo marcado y apuntado. Los ajustes y la personalización se conservan.
-    borrarTodo() { const conservar = ['ajustes', 'secciones', 'nombres', 'orden', 'sinEjemplos', 'tema', 'google'].map((k) => 'panel2:' + k); try { Object.keys(localStorage).filter((k) => k.startsWith('panel2:') && !conservar.includes(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
+    borrarTodo() { const conservar = ['ajustes', 'secciones', 'nombres', 'orden', 'sinEjemplos', 'tema', 'google', 'tiposVence'].map((k) => 'panel2:' + k); try { Object.keys(localStorage).filter((k) => k.startsWith('panel2:') && !conservar.includes(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
   };
 
   // La agenda leída de Google Calendar en este navegador sustituye a la de ejemplo y a datos/mi-calendario.js
@@ -111,6 +111,7 @@
     coche: '<path d="M5 16.5h14M5.5 16.5V12l2-5h9l2 5v4.5M3.5 11.5h17"/><circle cx="7.5" cy="16.5" r="1.5"/><circle cx="16.5" cy="16.5" r="1.5"/>',
     casa: '<path d="M4 10.5 12 4l8 6.5V20H4v-9.5Z"/><path d="M10 20v-5.5h4V20"/>',
     papeles: '<path d="M7 3h7l4 4v14H7V3Z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
+    etiqueta: '<path d="M3.5 12.5v-9h9l8 8-9 9-8-8Z"/><circle cx="8" cy="8" r="1.4"/>',
     flecha: '<path d="M5 12h14M13 6l6 6-6 6"/>',
     bajada: '<path d="M7 7l10 10M17 9v8H9"/>',
     subida: '<path d="M7 17 17 7M9 7h8v8"/>',
@@ -165,6 +166,7 @@
         if (i >= 0) c.nuevos.splice(i, 1); else if (!c.borrados.includes(id)) c.borrados.push(id);
         delete c.editados[id]; guardar();
       },
+      recuperar(id) { c.borrados = c.borrados.filter((x) => x !== id); delete c.editados[id]; guardar(); },
     };
   }
   const HABITOS = listaEditable('habitosLista', P.habitos || []);
@@ -633,7 +635,7 @@
         const nivel = hecho ? 'hecho' : n <= 7 ? 'urgente' : n <= 31 ? 'pronto' : 'tranquilo';
         return `<li class="vence ${nivel}" style="--i:${i}">
           <div class="vence-dias"><strong>${hecho ? ico('check') : Math.abs(n)}</strong><small>${hecho ? 'hecho' : n < 0 ? 'tarde' : n === 1 ? 'día' : 'días'}</small></div>
-          <div class="vence-texto"><b>${ico(v.tipo)}${esc(v.que)}</b>${v.detalle ? `<span>${esc(v.detalle)}</span>` : ''}<small>${cap(DIAS[desdeIso(v.fecha).getDay()])}, ${fechaCorta(desdeIso(v.fecha))}</small></div>
+          <div class="vence-texto"><b>${ico(tipoVence(v.tipo).icono)}${esc(v.que)}</b>${v.detalle ? `<span>${esc(v.detalle)}</span>` : ''}<small>${cap(DIAS[desdeIso(v.fecha).getDay()])}, ${fechaCorta(desdeIso(v.fecha))}</small></div>
           <button class="boton-editar" data-editar="${esc(v.id)}" aria-label="Editar ${esc(v.que)}">${ico('lapiz')}</button>
           <button class="boton-check ${hecho ? 'si' : ''}" data-id="${esc(v.id)}" aria-label="${hecho ? 'Marcar como pendiente' : 'Marcar como hecho'}">${ico('check')}</button>
         </li>`;
@@ -648,7 +650,45 @@
   }
 
   // Ventana para añadir o editar un vencimiento
-  const TIPOS_VENCE = { coche: 'Coche', casa: 'Casa', papeles: 'Papeles', salud: 'Salud', dinero: 'Dinero', reloj: 'Otros' };
+  // Los tipos se añaden, renombran y quitan en Ajustes. «reloj» (Otros) no se quita: recoge lo que se queda sin tipo.
+  const TIPOS_DE_PARTIDA = Object.entries({ coche: 'Coche', casa: 'Casa', papeles: 'Papeles', salud: 'Salud', dinero: 'Dinero', reloj: 'Otros' }).map(([id, nombre]) => ({ id, nombre, icono: id }));
+  const TIPOS_VENCE = listaEditable('tiposVence', TIPOS_DE_PARTIDA);
+  // Los nuevos, antes de «Otros»
+  const tiposVence = () => TIPOS_VENCE.todos().sort((a, b) => (a.id === 'reloj') - (b.id === 'reloj'));
+  const tipoVence = (id) => { const t = tiposVence(); return t.find((x) => x.id === id) || t[t.length - 1]; };
+  function prepararTipos() {
+    const lista = $('#tipos-lista'), form = $('#form-tipo'), error = $('#tipos-error');
+    const repetido = (nombre, id) => tiposVence().some((t) => t.id !== id && sinAcentos(t.nombre) === sinAcentos(nombre));
+    const pintar = () => {
+      lista.innerHTML = tiposVence().map((t) => `<li>${ico(t.icono)}<input value="${esc(t.nombre)}" maxlength="24" data-tipo="${esc(t.id)}" aria-label="Nombre del tipo ${esc(t.nombre)}" autocomplete="off">
+        ${t.id === 'reloj' ? '' : `<button type="button" class="boton-icono" data-quitar="${esc(t.id)}" aria-label="Quitar ${esc(t.nombre)}">${ico('cerrar')}</button>`}</li>`).join('');
+    };
+    lista.addEventListener('change', (ev) => {
+      const { tipo: id } = ev.target.dataset, nombre = ev.target.value.trim();
+      error.textContent = !nombre ? 'El tipo necesita un nombre.' : repetido(nombre, id) ? `Ya hay un tipo «${nombre}».` : '';
+      if (error.textContent) { ev.target.value = tipoVence(id).nombre; return; }
+      TIPOS_VENCE.editar(id, { nombre }); avisar('Tipo guardado');
+    });
+    lista.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') ev.target.blur(); });
+    lista.addEventListener('click', async (ev) => {
+      const b = ev.target.closest('[data-quitar]'); if (!b) return;
+      const t = tipoVence(b.dataset.quitar), n = VENCE.todos().filter((v) => v.tipo === t.id).length;
+      const otros = tipoVence('reloj').nombre;
+      if (!await confirmar('¿Quitar este tipo?', `Se quitará «${t.nombre}» de la lista.${n ? ` ${n === 1 ? 'Hay 1 vencimiento con este tipo: no se borra, pasa' : `Hay ${n} vencimientos con este tipo: no se borran, pasan`} a «${otros}».` : ''}`, 'Quitar')) return;
+      error.textContent = ''; TIPOS_VENCE.borrar(t.id); pintar(); pintarVence();
+    });
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const nombre = form.elements.nombre.value.trim();
+      error.textContent = !nombre ? 'Escribe el nombre del tipo.' : repetido(nombre) ? `Ya hay un tipo «${nombre}».` : '';
+      if (error.textContent) return;
+      // Si es uno de los de partida que se había quitado, vuelve con su icono
+      const antes = TIPOS_DE_PARTIDA.find((t) => sinAcentos(t.nombre) === sinAcentos(nombre) && !tiposVence().some((x) => x.id === t.id));
+      if (antes) TIPOS_VENCE.recuperar(antes.id); else TIPOS_VENCE.anadir({ nombre, icono: 'etiqueta' });
+      form.reset(); pintar(); pintarVence(); avisar('Tipo añadido');
+    });
+    pintar();
+  }
   let venceAbierto = null; // id del que se edita, o null si es nuevo
   function abrirVence(id = null) {
     const v = VENCE.todos().find((x) => x.id === id);
@@ -658,12 +698,12 @@
     $('#vence-error').textContent = '';
     $('#vence-titulo').textContent = v ? 'Editar vencimiento' : 'Nuevo vencimiento';
     $('#vence-borrar').hidden = !v;
-    if (v) { form.elements.que.value = v.que; form.elements.fecha.value = v.fecha; form.elements.tipo.value = TIPOS_VENCE[v.tipo] ? v.tipo : 'reloj'; form.elements.detalle.value = v.detalle || ''; }
+    $('#vence-tipo').innerHTML = tiposVence().map((t) => `<option value="${esc(t.id)}">${esc(t.nombre)}</option>`).join('');
+    if (v) { form.elements.que.value = v.que; form.elements.fecha.value = v.fecha; form.elements.tipo.value = tipoVence(v.tipo).id; form.elements.detalle.value = v.detalle || ''; }
     $('#modal-vence').showModal();
   }
   function prepararVence() {
     const m = $('#modal-vence'), form = $('#form-vence');
-    $('#vence-tipo').innerHTML = Object.entries(TIPOS_VENCE).map(([k, t]) => `<option value="${k}">${t}</option>`).join('');
     const pintar = () => { pintarVence(); pintarHoy(TIEMPO); };
     $('#vence-cancelar').addEventListener('click', () => m.close());
     form.addEventListener('submit', (ev) => {
@@ -1290,6 +1330,7 @@
   prepararHabito();
   prepararPersona();
   prepararVence();
+  prepararTipos();
   prepararPersonalizar();
   if (P.misDatos || SIN_EJEMPLOS) $('#restablecer').textContent = 'Borrar lo que he marcado y apuntado';
   $('#restablecer').addEventListener('click', async () => {

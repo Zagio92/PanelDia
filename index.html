@@ -142,6 +142,16 @@
       <p class="ajustes-nota">Elige qué quieres ver. El cambio es inmediato y, al apagar una sección, sus datos no se borran.</p>
       <div class="interruptores" id="interruptores"></div>
     </section>
+    <section class="ajustes-secciones" aria-labelledby="tipos-titulo">
+      <h4 id="tipos-titulo">Tipos de «Lo que vence»</h4>
+      <p class="ajustes-nota">Son los que salen al añadir un vencimiento. Toca un nombre para cambiarlo.</p>
+      <ul class="tipos-lista" id="tipos-lista"></ul>
+      <form class="ajustes-buscar" id="form-tipo">
+        <input name="nombre" maxlength="24" placeholder="Nuevo tipo" aria-label="Nuevo tipo" autocomplete="off">
+        <button type="submit" class="boton boton-suave">Añadir</button>
+      </form>
+      <p class="modal-error" id="tipos-error" role="alert"></p>
+    </section>
     <section class="ajustes-secciones" aria-labelledby="ejemplos-titulo">
       <h4 id="ejemplos-titulo">Datos de ejemplo</h4>
       <p class="ajustes-nota" id="ejemplos-texto"></p>

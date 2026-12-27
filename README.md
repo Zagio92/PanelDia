@@ -10,7 +10,7 @@ Doble clic en `index.html`. No hay que instalar nada.
 - Marcar los hábitos de hoy, añadir y tachar lo que vence, y apuntar cumpleaños con **+ Cumpleaños**.
 - Añadir un gasto con **+ Gasto**.
 - Ver el calendario por semana o por mes.
-- En **Ajustes** (en el menú), poner tu nombre y tu ciudad, y encender o apagar secciones. Al apagar una, sus datos no se borran. Ahí también puedes eliminar los datos de ejemplo.
+- En **Ajustes** (en el menú), poner tu nombre y tu ciudad, y encender o apagar secciones. Al apagar una, sus datos no se borran. Ahí también puedes añadir, renombrar y quitar los tipos de **Lo que vence**, y eliminar los datos de ejemplo.
 - Con **Personalizar el panel** (al final de la página), cambiar el nombre de cada sección y moverla de sitio.
 - Cambiar entre modo oscuro y claro (botón junto a tu nombre).
 
