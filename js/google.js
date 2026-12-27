@@ -110,7 +110,7 @@ window.GOOGLE_CAL = (function () {
       return { id: /^salud$/i.test(nombre.trim()) ? 'salud' : 'g' + i, nombre: c.primary && nombre.includes('@') ? 'Principal' : nombre, color: /^#[0-9a-f]{6}$/i.test(c.backgroundColor || '') ? c.backgroundColor : 'azul' };
     });
     const campos = 'nextPageToken,items(status,summary,location,start,end,eventType,birthdayProperties(type),attendees(self,responseStatus))';
-    const unAnio = new Date(desde.getFullYear() + 1, desde.getMonth(), desde.getDate() + 45);
+    const hoy = new Date(), unAnio = new Date(hoy.getFullYear() + 1, hoy.getMonth(), hoy.getDate() + 1);
     const ruta = (c) => 'calendars/' + encodeURIComponent(c.id) + '/events';
     const esCumple = (e) => e.eventType === 'birthday' && (!e.birthdayProperties || ['birthday', 'self'].includes(e.birthdayProperties.type));
     let fallidos = 0;

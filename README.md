@@ -10,7 +10,7 @@ Doble clic en `index.html`. No hay que instalar nada.
 - Marcar los hábitos de hoy, añadir y tachar lo que vence, y apuntar cumpleaños con **+ Cumpleaños**.
 - Añadir tus objetivos con **+ Objetivo** tus huchas con **+ Hucha** y tus suscripciones con **+ Suscripción**, y editarlos con el lápiz para apuntar lo que llevas.
 - Añadir un gasto con **+ Gasto**.
-- Ver el calendario por semana o por mes.
+- Ver el calendario por semana o por mes, y pasar de una semana (o un mes) a otra con las flechas. De Google Calendar se leen desde tres meses atrás hasta seis por delante.
 - En **Ajustes** (en el menú), poner tu nombre y tu ciudad, y encender o apagar secciones. Al apagar una, sus datos no se borran. Ahí también puedes añadir, renombrar y quitar los tipos de **Lo que vence**, y eliminar los datos de ejemplo.
 - Con **Personalizar el panel** (al final de la página), cambiar el nombre de cada sección y moverla de sitio.
 - Cambiar entre modo oscuro y claro (botón junto a tu nombre).

@@ -112,6 +112,8 @@
     casa: '<path d="M4 10.5 12 4l8 6.5V20H4v-9.5Z"/><path d="M10 20v-5.5h4V20"/>',
     papeles: '<path d="M7 3h7l4 4v14H7V3Z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
     etiqueta: '<path d="M3.5 12.5v-9h9l8 8-9 9-8-8Z"/><circle cx="8" cy="8" r="1.4"/>',
+    anterior: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
+    siguiente: '<path d="M9.5 5.5 16 12l-6.5 6.5"/>',
     flecha: '<path d="M5 12h14M13 6l6 6-6 6"/>',
     bajada: '<path d="M7 7l10 10M17 9v8H9"/>',
     subida: '<path d="M7 17 17 7M9 7h8v8"/>',
@@ -619,9 +621,30 @@
   }
 
   // ── Calendario ───────────────────────────────────────────────────────
+  let salto = 0; // semanas (o meses) de distancia a hoy. No se guarda: al abrir el panel siempre se ve la actual
+  // Primer y último día de la semana o del mes que se ve
+  const periodo = (n) => {
+    if (estado.vistaCal === 'mes') return { a: new Date(HOY.getFullYear(), HOY.getMonth() + n, 1), b: new Date(HOY.getFullYear(), HOY.getMonth() + n + 1, 0) };
+    const a = masDias(HOY, -((HOY.getDay() + 6) % 7) + n * 7);
+    return { a, b: masDias(a, 6) };
+  };
+  // Solo se puede ir adonde la agenda está leída: más allá parecería que no tienes nada
+  const hayAgenda = ({ a, b }) => {
+    const dias = delCalendario.filter((e) => e.calendario !== 'cumples').map((e) => iso(e.ini)).concat(iso(HOY)).sort();
+    return iso(b) >= (CAL.desde || dias[0]) && iso(a) <= (CAL.hasta || dias[dias.length - 1]);
+  };
+  function navegacion() {
+    const { a, b } = periodo(salto), mes = estado.vistaCal === 'mes', que = mes ? 'Mes' : 'Semana';
+    const anio = b.getFullYear() === HOY.getFullYear() && a.getFullYear() === HOY.getFullYear() ? '' : ' ' + b.getFullYear();
+    const titulo = mes ? `${cap(MESES[a.getMonth()])} ${a.getFullYear()}` : `${a.getMonth() === b.getMonth() ? a.getDate() : fechaCorta(a)} – ${fechaCorta(b)}${anio}`;
+    const boton = (paso, icono, txt) => `<button type="button" class="boton-icono" data-salto="${paso}" aria-label="${que} ${txt}" title="${que} ${txt}" ${hayAgenda(periodo(salto + paso)) ? '' : 'disabled'}>${ico(icono)}</button>`;
+    return `<div class="cal-nav">${boton(-1, 'anterior', 'anterior')}${boton(1, 'siguiente', 'siguiente')}
+      <strong aria-live="polite">${titulo}</strong>${salto ? '<button type="button" class="boton boton-suave" data-salto="0">Hoy</button>' : ''}</div>`;
+  }
   function pintarCalendario() {
     const el = $('#calendario');
     const vista = estado.vistaCal;
+    if (salto && !hayAgenda(periodo(salto))) salto = 0;
     const real = CAL.fuente !== 'ejemplo';
     const extra = `<div class="t-acciones">
       ${conGoogle() || !real ? `<button type="button" class="insignia-google" data-google ${googleOcupado ? 'disabled' : ''} title="${conGoogle() ? 'Volver a leer tu Google Calendar' : 'Ver tu agenda de verdad'}">${ico('google')}${googleOcupado ? 'Leyendo…' : conGoogle() ? 'Actualizar' : 'Conectar'}</button>`
@@ -630,16 +653,22 @@
         <button role="tab" data-vista="semana" aria-selected="${vista === 'semana'}">Semana</button>
         <button role="tab" data-vista="mes" aria-selected="${vista === 'mes'}">Mes</button>
       </div></div>`;
-    el.innerHTML = cabecera('calendario', 'Calendario', extra) + (vista === 'semana' ? vistaSemana() : vistaMes()) +
+    el.innerHTML = cabecera('calendario', 'Calendario', extra) + navegacion() + (vista === 'semana' ? vistaSemana() : vistaMes()) +
       `<div class="leyenda">${CAL.calendarios.map((c) => `<span><i style="background:${colorVar(c.color)}"></i>${esc(c.nombre)}</span>`).join('')}</div>`;
     const g = $('[data-google]', el); if (g) g.addEventListener('click', () => (conGoogle() ? leerGoogle() : abrirGoogle()));
     $$('.segmento button', el).forEach((b) => b.addEventListener('click', () => {
-      estado.vistaCal = b.dataset.vista; almacen.guardar('vistaCal', estado.vistaCal); pintarCalendario();
+      estado.vistaCal = b.dataset.vista; almacen.guardar('vistaCal', estado.vistaCal); salto = 0; pintarCalendario();
+    }));
+    $$('[data-salto]', el).forEach((b) => b.addEventListener('click', () => {
+      const paso = Number(b.dataset.salto);
+      salto = paso ? salto + paso : 0; pintarCalendario();
+      const foco = $(`[data-salto="${paso}"]:not(:disabled)`, el) || $('[data-salto]:not(:disabled)', el);
+      if (foco) foco.focus({ preventScroll: true });
     }));
   }
 
   function vistaSemana() {
-    const lunes = masDias(HOY, -((HOY.getDay() + 6) % 7));
+    const lunes = periodo(salto).a;
     const cols = [];
     for (let i = 0; i < 7; i++) {
       const d = masDias(lunes, i);
@@ -657,14 +686,14 @@
   }
 
   function vistaMes() {
-    const primero = new Date(HOY.getFullYear(), HOY.getMonth(), 1);
+    const primero = periodo(salto).a;
     const inicio = masDias(primero, -((primero.getDay() + 6) % 7));
     const celdas = [];
     for (let i = 0; i < 42; i++) {
       const d = masDias(inicio, i);
-      if (i >= 35 && d.getMonth() !== HOY.getMonth()) break;
+      if (i >= 35 && d.getMonth() !== primero.getMonth()) break;
       const evs = eventosDe(d);
-      const fuera = d.getMonth() !== HOY.getMonth();
+      const fuera = d.getMonth() !== primero.getMonth();
       const cumple = evs.find((e) => e.calendario === 'cumples');
       celdas.push(`<div class="mes-dia ${fuera ? 'fuera' : ''} ${iso(d) === iso(HOY) ? 'hoy' : ''} ${d < HOY ? 'pasado' : ''}">
         <strong>${d.getDate()}</strong>
@@ -673,7 +702,6 @@
       </div>`);
     }
     return `<div class="mes">
-      <div class="mes-titulo">${cap(MESES[HOY.getMonth()])} ${HOY.getFullYear()}</div>
       <div class="mes-cab">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => `<span>${d}</span>`).join('')}</div>
       <div class="mes-rejilla">${celdas.join('')}</div></div>`;
   }
@@ -994,9 +1022,10 @@
     googleOcupado = true; pintarGoogle(); if (!callado) pintarCalendario();
     try {
       if (!G2.vigente()) { await G2.preparar(); await G2.pedirPermiso(conGoogle() ? CAL.cuenta : ''); }
-      const lunes = masDias(HOY, -((HOY.getDay() + 6) % 7)), primero = new Date(HOY.getFullYear(), HOY.getMonth(), 1);
-      const primeraCelda = masDias(primero, -((primero.getDay() + 6) % 7));
-      const { fallidos, ...agenda } = await G2.leer(primeraCelda < lunes ? primeraCelda : lunes, masDias(HOY, 60));
+      // De tres meses atrás a seis por delante, con las semanas de los bordes completas
+      const desde = new Date(HOY.getFullYear(), HOY.getMonth() - 3, 1), hasta = new Date(HOY.getFullYear(), HOY.getMonth() + 7, 0);
+      const { fallidos, ...agenda } = await G2.leer(masDias(desde, -6), masDias(hasta, 7));
+      Object.assign(agenda, { desde: iso(desde), hasta: iso(hasta) });
       almacen.guardar('google', agenda);
       googleOcupado = false; ponerAgenda(agenda);
       if (!callado) avisar(fallidos ? 'Agenda actualizada, salvo algún calendario' : 'Agenda actualizada');
