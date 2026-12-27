@@ -210,6 +210,31 @@
     </form>
   </dialog>
 
+  <dialog class="modal" id="modal-objetivo" aria-labelledby="objetivo-titulo">
+    <form method="dialog" id="form-objetivo">
+      <h3 id="objetivo-titulo"></h3>
+      <label>Qué quieres conseguir<input name="nombre" required maxlength="60" placeholder="Leer 20 libros" autocomplete="off"></label>
+      <div class="modal-tres">
+        <label>Llevo<input name="hecho" inputmode="decimal" maxlength="14" placeholder="0" autocomplete="off"></label>
+        <label>Meta<input name="meta" required inputmode="decimal" maxlength="14" placeholder="20" autocomplete="off"></label>
+        <label>Unidad<input name="unidad" maxlength="14" placeholder="libros" autocomplete="off" list="unidades"></label>
+      </div>
+      <datalist id="unidades"><option value="€"><option value="km"><option value="kg"><option value="libros"><option value="horas"><option value="veces"></datalist>
+      <div class="modal-dos">
+        <label>Empieza<input name="inicio" type="date"></label>
+        <label>Para cuándo (opcional)<input name="hasta" type="date"></label>
+      </div>
+      <label>Nota (opcional)<input name="desde" maxlength="60" placeholder="Empecé en 85 kg" autocomplete="off"></label>
+      <fieldset class="opciones"><legend>Color</legend><div class="opciones-fila" data-colores></div></fieldset>
+      <p class="modal-error" id="objetivo-error" role="alert"></p>
+      <div class="modal-botones">
+        <button type="button" class="boton boton-peligro" id="objetivo-borrar">Borrar</button>
+        <button type="button" class="boton boton-suave" id="objetivo-cancelar">Cancelar</button>
+        <button type="submit" class="boton boton-fuerte">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog class="modal" id="modal-confirmar" aria-labelledby="confirmar-titulo" aria-describedby="confirmar-texto">
     <h3 id="confirmar-titulo"></h3>
     <p class="confirmar-texto" id="confirmar-texto"></p>

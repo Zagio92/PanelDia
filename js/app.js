@@ -40,7 +40,7 @@
     const vaciar = (clave, vacio) => { if (P[clave] === E[clave]) P[clave] = vacio; };
     const misHabitos = editados('habitosLista'), misPersonas = editados('personas'), misVence = editados('venceLista');
     vaciar('persona', { ...P.persona, nombre: '', foco: '' }); // la ciudad se queda, para el tiempo
-    vaciar('vence', E.vence.filter((v) => misVence.includes(v.id))); vaciar('suscripciones', []); vaciar('ahorro', []); vaciar('objetivos', []);
+    vaciar('vence', E.vence.filter((v) => misVence.includes(v.id))); vaciar('suscripciones', []); vaciar('ahorro', []); vaciar('objetivos', E.objetivos.filter((o) => editados('objetivosLista').includes(o.id)));
     vaciar('salud', { sueno: [], peso: [] });
     vaciar('dinero', { presupuesto: 0, categorias: E.dinero.categorias.map((c) => ({ ...c, presupuesto: 0 })), gastos: [], mesPasadoHastaHoy: 0 });
     vaciar('habitos', E.habitos.filter((h) => misHabitos.includes(h.id)).map((h) => ({ ...h, dias: {} })));
@@ -169,6 +169,8 @@
       recuperar(id) { c.borrados = c.borrados.filter((x) => x !== id); delete c.editados[id]; guardar(); },
     };
   }
+  const COLORES = { verde: 'Verde', ambar: 'Ámbar', violeta: 'Violeta', cian: 'Cian', coral: 'Coral', rosa: 'Rosa', azul: 'Azul' };
+  const opcion = (tipo, nombre, valor, texto, dentro) => `<label class="opcion" title="${texto}"><input type="${tipo}" name="${nombre}" value="${valor}" aria-label="${texto}"><span>${dentro}</span></label>`;
   const HABITOS = listaEditable('habitosLista', P.habitos || []);
 
   // Personas y cumpleaños. De los registros antiguos solo se leen el nombre y la fecha de cumpleaños: el resto se ignora.
@@ -184,6 +186,60 @@
   const proximoCumple = (p) => { let a = HOY.getFullYear(); if (cumpleEn(p, a) < HOY) a++; return { fecha: cumpleEn(p, a), edad: p.anio ? a - p.anio : null }; };
 
   const VENCE = listaEditable('venceLista', (P.vence || []).filter((v) => v && v.id && v.fecha));
+
+  // Objetivos, huchas y suscripciones. Si los de datos/mis-datos.js no traen id, se usa el nombre.
+  const conId = (lista) => {
+    const vistos = {};
+    return (lista || []).filter((x) => x && x.nombre).map((x) => {
+      const base = x.id || sinAcentos(x.nombre); vistos[base] = (vistos[base] || 0) + 1;
+      return { ...x, id: vistos[base] > 1 ? `${base}-${vistos[base]}` : base };
+    });
+  };
+  const OBJETIVOS = listaEditable('objetivosLista', conId(P.objetivos));
+
+  // Números escritos a la española: 1.284,50 · 1284,5 · 1284.5
+  const cifra = (n) => new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2, useGrouping: 'always' }).format(n);
+  const leerNumero = (s) => {
+    let t = String(s).replace(/[\s€]/g, '');
+    if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+    return /^\d+(\.\d+)?$/.test(t) ? Math.round(Number(t) * 100) / 100 : NaN;
+  };
+
+  const conectarLista = (el, abrir) => {
+    $('[data-nuevo]', el).addEventListener('click', () => abrir());
+    $$('[data-editar]', el).forEach((b) => b.addEventListener('click', () => abrir(b.dataset.editar)));
+  };
+  // Ventana para añadir, editar o borrar en una lista. «leer» devuelve los datos ya revisados, o el aviso de lo que falta.
+  function ventana(nombre, lista, v) {
+    const m = $('#modal-' + nombre), form = $('#form-' + nombre), error = $(`#${nombre}-error`), borrar = $(`#${nombre}-borrar`);
+    let abierto = null; // id del que se edita, o null si es nuevo
+    $('[data-colores]', form).innerHTML = Object.entries(COLORES).map(([k, t]) => opcion('radio', 'color', k, t, `<i class="muestra" style="--c:var(--${k})"></i>`)).join('');
+    $(`#${nombre}-cancelar`).addEventListener('click', () => m.close());
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const d = Object.fromEntries([...new FormData(form)].map(([k, x]) => [k, String(x).trim()]));
+      const datos = v.leer(d);
+      if (typeof datos === 'string') { error.textContent = datos; return; }
+      if (d.color) datos.color = d.color; // sin elegir, se queda el que tenía
+      if (abierto) lista.editar(abierto, datos); else lista.anadir(datos);
+      m.close(); v.pintar(); avisar(abierto ? v.guardado : v.anadido);
+    });
+    borrar.addEventListener('click', async () => {
+      const x = lista.todos().find((y) => y.id === abierto);
+      if (!x || !await confirmar(v.borrar, `Se borrará «${x.nombre}». No se puede deshacer.`, 'Borrar')) return;
+      lista.borrar(x.id); m.close(); v.pintar(); avisar(v.borrado);
+    });
+    return (id = null) => {
+      const x = lista.todos().find((y) => y.id === id);
+      abierto = x ? x.id : null;
+      form.reset(); error.textContent = '';
+      $(`#${nombre}-titulo`).textContent = x ? v.editar : v.nuevo;
+      borrar.hidden = !x;
+      const datos = x ? v.alAbrir(x) : { color: Object.keys(COLORES)[lista.todos().length % Object.keys(COLORES).length], ...v.alNacer() };
+      [...form.elements].forEach((c) => { if (!c.name) return; if (c.type === 'radio') c.checked = c.value === datos.color; else if (datos[c.name] !== undefined && datos[c.name] !== null) c.value = datos[c.name]; });
+      m.showModal();
+    };
+  }
 
   // Pregunta antes de borrar. Devuelve true solo si se acepta.
   function confirmar(titulo, texto, boton) {
@@ -1053,7 +1109,6 @@
 
   // Ventana para añadir o editar un hábito
   const ICONOS_HABITO = { check: 'Marca', pasos: 'Pasos', pesa: 'Pesa', libro: 'Libro', luna: 'Luna', gota: 'Gota', sol: 'Sol', salud: 'Corazón', nota: 'Lápiz', casa: 'Casa', telefono: 'Teléfono', dinero: 'Cartera' };
-  const COLORES_HABITO = { verde: 'Verde', ambar: 'Ámbar', violeta: 'Violeta', cian: 'Cian', coral: 'Coral', rosa: 'Rosa', azul: 'Azul' };
   let habitoAbierto = null; // id del que se edita, o null si es nuevo
   function abrirHabito(id = null) {
     const h = HABITOS.todos().find((x) => x.id === id);
@@ -1073,9 +1128,8 @@
   }
   function prepararHabito() {
     const m = $('#modal-habito'), form = $('#form-habito');
-    const opcion = (tipo, nombre, valor, texto, dentro) => `<label class="opcion" title="${texto}"><input type="${tipo}" name="${nombre}" value="${valor}" aria-label="${texto}"><span>${dentro}</span></label>`;
     $('#habito-iconos').innerHTML = Object.entries(ICONOS_HABITO).map(([k, t]) => opcion('radio', 'icono', k, t, ico(k))).join('');
-    $('#habito-colores').innerHTML = Object.entries(COLORES_HABITO).map(([k, t]) => opcion('radio', 'color', k, t, `<i class="muestra" style="--c:var(--${k})"></i>`)).join('');
+    $('#habito-colores').innerHTML = Object.entries(COLORES).map(([k, t]) => opcion('radio', 'color', k, t, `<i class="muestra" style="--c:var(--${k})"></i>`)).join('');
     $('#habito-dias').innerHTML = [1, 2, 3, 4, 5, 6, 0].map((n) => opcion('checkbox', 'dia', n, cap(DIAS[n]), DIAS_C[n])).join('');
     const pintar = () => { pintarHabitos(); pintarDatos(); };
     $('#habito-cancelar').addEventListener('click', () => m.close());
@@ -1133,24 +1187,59 @@
   }
 
   // ── Objetivos ────────────────────────────────────────────────────────
+  // Sin fechas propias, el objetivo va del 1 de enero al 31 de diciembre. «desde» es una nota, no una fecha.
+  const fechasObjetivo = (o) => ('hasta' in o || 'inicio' in o ? { inicio: o.inicio || null, hasta: o.hasta || null } : { inicio: `${HOY.getFullYear()}-01-01`, hasta: `${HOY.getFullYear()}-12-31` });
+  // Parte del plazo que ya ha pasado (de 0 a 1), o null si no tiene plazo
+  const ritmoObjetivo = ({ inicio, hasta }) => {
+    if (!inicio || !hasta) return null;
+    const a = desdeIso(inicio), b = masDias(desdeIso(hasta), 1);
+    return Math.max(0, Math.min(1, (HOY - a) / (b - a)));
+  };
+  const cantidad = (n, unidad) => (unidad === '€' ? eur(n, !Number.isInteger(n)) : `${cifra(n)}${unidad ? ' ' + unidad : ''}`);
   function pintarObjetivos() {
     const el = $('#objetivos');
-    const inicioAno = new Date(HOY.getFullYear(), 0, 1);
-    if (!P.objetivos.length) { el.innerHTML = cabecera('objetivos', 'Objetivos', '', ` ${HOY.getFullYear()}`) + sinDatos('mis objetivos del año'); return; }
-    const ritmo = (HOY - inicioAno) / (new Date(HOY.getFullYear() + 1, 0, 1) - inicioAno);
-    el.innerHTML = cabecera('objetivos', 'Objetivos', chip(`<i class="marca-ritmo"></i>dónde deberías ir hoy`), ` ${HOY.getFullYear()}`) +
-      `<ul class="obj-lista">${P.objetivos.map((o, i) => {
-        const p = o.hecho / o.meta;
-        const debe = o.meta * ritmo;
-        const falta = debe - o.hecho;
-        const fmt = (n) => o.unidad === '€' ? eur(n) : o.unidad === 'kg' ? `${String(Math.round(n * 10) / 10).replace('.', ',')} kg` : `${Math.ceil(n - 0.001)} ${o.unidad}`;
-        return `<li style="--i:${i};--c:${colorVar(o.color)}">
-          <div class="obj-cab"><b>${esc(o.nombre)}</b><strong>${fmt(o.hecho)}</strong></div>
-          <div class="obj-barra"><span style="--p:${Math.min(1, p)}"></span><i style="left:${ritmo * 100}%"></i></div>
-          <div class="obj-pie"><em class="${falta <= 0 ? 'bien' : 'mal'}">${falta <= 0 ? 'Vas por delante' : `Te faltan ${fmt(falta)} para ir al día`}</em><small>${o.desde ? esc(o.desde) + ' · ' : ''}meta: ${fmt(o.meta)}</small></div>
+    const lista = OBJETIVOS.todos().map((o) => { const f = fechasObjetivo(o); return { ...o, ...f, ritmo: ritmoObjetivo(f) }; });
+    const boton = `<button class="boton boton-fuerte" data-nuevo>${ico('mas')}Objetivo</button>`;
+    const delAnio = lista.every((o) => o.hasta === `${HOY.getFullYear()}-12-31`);
+    el.innerHTML = cabecera('objetivos', 'Objetivos', `<div class="t-acciones">${lista.some((o) => o.ritmo !== null) ? chip('<i class="marca-ritmo"></i>dónde deberías ir hoy') : ''}${boton}</div>`, delAnio ? ` ${HOY.getFullYear()}` : '') +
+      (lista.length ? '' : '<div class="vacio-tarjeta"><p>Aún no hay objetivos. Añade el primero y ve apuntando lo que llevas.</p></div>') +
+      `<ul class="obj-lista">${lista.map((o, i) => {
+        const falta = o.ritmo === null ? null : o.meta * o.ritmo - o.hecho;
+        // Lo que se cuenta de uno en uno (libros, veces) no se parte
+        const entero = Number.isInteger(o.meta) && Number.isInteger(o.hecho) && o.unidad !== 'kg';
+        const redondo = (n) => (entero ? Math.ceil(n - 0.001) : Math.max(0.1, Math.round(n * 10) / 10));
+        const vencido = o.hasta && o.hasta < iso(HOY);
+        const [clase, texto] = o.hecho >= o.meta ? ['bien', '¡Conseguido!']
+          : falta === null ? ['', `Te faltan ${esc(cantidad(redondo(o.meta - o.hecho), o.unidad))}`]
+          : vencido ? ['mal', `Se acabó el plazo: faltan ${esc(cantidad(redondo(o.meta - o.hecho), o.unidad))}`]
+          : falta <= 0 ? ['bien', o.ritmo > 0 ? 'Vas por delante' : 'A por ello']
+          : ['mal', `Te faltan ${esc(cantidad(redondo(falta), o.unidad))} para ir al día`];
+        const plazo = o.hasta && !delAnio ? ` · ${fechaCorta(desdeIso(o.hasta))} ${o.hasta.slice(0, 4)}` : '';
+        return `<li style="--i:${i};--c:${colorVar(o.color)}"><div>
+          <div class="obj-cab"><b>${esc(o.nombre)}</b><strong>${esc(cantidad(o.hecho, o.unidad))}</strong></div>
+          <div class="obj-barra"><span style="--p:${Math.max(0, Math.min(1, o.hecho / o.meta))}"></span>${o.ritmo === null ? '' : `<i style="left:${o.ritmo * 100}%"></i>`}</div>
+          <div class="obj-pie"><em class="${clase}">${texto}</em><small>${o.desde ? esc(o.desde) + ' · ' : ''}meta: ${esc(cantidad(o.meta, o.unidad))}${plazo}</small></div></div>
+          <button class="boton-editar" data-editar="${esc(o.id)}" aria-label="Editar el objetivo ${esc(o.nombre)}">${ico('lapiz')}</button>
         </li>`;
       }).join('')}</ul>`;
+    conectarLista(el, abrirObjetivo);
   }
+  const abrirObjetivo = ventana('objetivo', OBJETIVOS, {
+    nuevo: 'Nuevo objetivo', editar: 'Editar objetivo', borrar: '¿Borrar este objetivo?', guardado: 'Objetivo guardado', anadido: 'Objetivo añadido', borrado: 'Objetivo borrado',
+    // El plazo que se propone: hasta fin de año, o del que viene si queda poco
+    alNacer: () => ({ inicio: iso(HOY), hasta: `${HOY.getFullYear() + (HOY.getMonth() >= 10 ? 1 : 0)}-12-31` }),
+    alAbrir: (o) => ({ ...o, ...fechasObjetivo(o), hecho: cifra(o.hecho), meta: cifra(o.meta) }),
+    leer(d) {
+      const hecho = d.hecho ? leerNumero(d.hecho) : 0, meta = leerNumero(d.meta);
+      if (!d.nombre) return 'Escribe qué quieres conseguir.';
+      if (!(meta > 0)) return 'Pon la meta en número, por ejemplo 20.';
+      if (!(hecho >= 0)) return 'Pon lo que llevas en número, por ejemplo 5.';
+      if (d.hasta && !d.inicio) return 'Pon también cuándo empieza.';
+      if (d.hasta && d.hasta < d.inicio) return 'La fecha final es anterior a la de inicio.';
+      return { nombre: d.nombre, hecho, meta, unidad: /^(euros?|eur)$/i.test(d.unidad) ? '€' : d.unidad, inicio: d.inicio || null, hasta: d.hasta || null, desde: d.desde };
+    },
+    pintar: () => pintarObjetivos(),
+  });
 
   // ── Gente que importa: cumpleaños ────────────────────────────────────
   function pintarGente() {
@@ -1334,7 +1423,7 @@
   prepararPersonalizar();
   if (P.misDatos || SIN_EJEMPLOS) $('#restablecer').textContent = 'Borrar lo que he marcado y apuntado';
   $('#restablecer').addEventListener('click', async () => {
-    if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en vencimientos, hábitos y cumpleaños. Tus ajustes y la personalización se conservan. No se puede deshacer.', 'Borrar todo')) return;
+    if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en vencimientos, hábitos, cumpleaños y objetivos. Tus ajustes y la personalización se conservan. No se puede deshacer.', 'Borrar todo')) return;
     almacen.borrarTodo(); location.reload();
   });
   // Si la dirección apunta a una sección apagada, va a la primera encendida

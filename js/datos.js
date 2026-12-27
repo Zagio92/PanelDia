@@ -132,12 +132,13 @@ window.PANEL = window.PANEL || {};
   };
 
   // ── Objetivos del año ──────────────────────────────────────────────────
+  // Van de enero a diciembre, salvo que lleven inicio y hasta ('2026-03-01'). desde es una nota.
   PANEL.objetivos = [
-    { nombre: 'Ahorrar 6.000 €', hecho: 5310, meta: 6000, unidad: '€', color: 'verde' },
-    { nombre: 'Leer 20 libros', hecho: 18, meta: 20, unidad: 'libros', color: 'ambar' },
-    { nombre: 'Correr 600 km', hecho: 529, meta: 600, unidad: 'km', color: 'coral' },
-    { nombre: 'Inglés: llegar al B2', hecho: 39, meta: 48, unidad: 'lecciones', color: 'azul' },
-    { nombre: 'Bajar a 78 kg', hecho: 4.6, meta: 7, unidad: 'kg', color: 'violeta', desde: 'Empecé en 85 kg' },
+    { id: 'ahorrar', nombre: 'Ahorrar 6.000 €', hecho: 5310, meta: 6000, unidad: '€', color: 'verde' },
+    { id: 'leer', nombre: 'Leer 20 libros', hecho: 18, meta: 20, unidad: 'libros', color: 'ambar' },
+    { id: 'correr', nombre: 'Correr 600 km', hecho: 529, meta: 600, unidad: 'km', color: 'coral' },
+    { id: 'ingles', nombre: 'Inglés: llegar al B2', hecho: 39, meta: 48, unidad: 'lecciones', color: 'azul' },
+    { id: 'peso', nombre: 'Bajar a 78 kg', hecho: 4.6, meta: 7, unidad: 'kg', color: 'violeta', desde: 'Empecé en 85 kg' },
   ];
 
   // ── Gente que importa: cumpleaños ──────────────────────────────────────

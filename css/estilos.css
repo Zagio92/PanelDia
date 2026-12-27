@@ -443,8 +443,11 @@ button.hab-nombre { border: 0; background: none; padding: 0; text-align: left; b
 /* ── Objetivos ───────────────────────────────────────────── */
 .marca-ritmo { width: 2px; height: 12px; background: var(--texto); border-radius: 2px; display: inline-block; }
 .obj-lista { display: flex; flex-direction: column; gap: 15px; }
+.obj-lista li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; }
 .obj-cab { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 7px; }
-.obj-cab b { font-size: 13.5px; }
+.obj-cab { gap: 10px; }
+.obj-cab b { font-size: 13.5px; min-width: 0; overflow-wrap: anywhere; }
+.obj-cab strong { white-space: nowrap; }
 .obj-cab strong { font-family: var(--f-serif); font-weight: 400; font-size: 22px; line-height: 1; }
 .obj-barra { position: relative; height: 10px; border-radius: 99px; background: var(--pista); }
 .obj-barra span { position: absolute; inset: 0 auto 0 0; width: calc(var(--p) * 100%); border-radius: inherit; background: var(--c); transform-origin: left; transform: scaleX(0); transition: transform 1.2s cubic-bezier(.2, .7, .2, 1) .3s; }
@@ -504,6 +507,10 @@ button.hab-nombre { border: 0; background: none; padding: 0; text-align: left; b
 .modal-error { color: var(--rojo); font-size: 13px; font-weight: 600; margin-bottom: 8px; }
 .modal-error:empty { display: none; }
 .confirmar-texto { color: var(--texto-2); margin-bottom: 18px; }
+.modal-tres, .modal-dos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.modal-dos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:is(.modal-tres, .modal-dos) :is(input, select) { width: 100%; min-width: 0; }
+:is(.modal-tres, .modal-dos) label { justify-content: flex-end; }
 .modal-fecha { display: grid; grid-template-columns: 64px minmax(0, 1fr) 104px; gap: 8px; }
 .modal-fecha input, .modal-fecha select { width: 100%; min-width: 0; }
 .modal-fecha label { justify-content: flex-end; }
