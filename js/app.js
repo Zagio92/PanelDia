@@ -21,8 +21,26 @@
     leer(k, def) { try { const v = localStorage.getItem('panel2:' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } },
     guardar(k, v) { try { localStorage.setItem('panel2:' + k, JSON.stringify(v)); } catch (e) {} },
     // Borra lo marcado y apuntado. Lo que se pone en Ajustes se conserva.
-    borrarTodo() { try { Object.keys(localStorage).filter((k) => k.startsWith('panel2:') && k !== 'panel2:ajustes' && k !== 'panel2:secciones').forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
+    borrarTodo() { try { Object.keys(localStorage).filter((k) => k.startsWith('panel2:') && k !== 'panel2:ajustes' && k !== 'panel2:secciones' && k !== 'panel2:sinEjemplos').forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
   };
+
+  // «Eliminar los datos de ejemplo» (Ajustes): vacía solo las partes que siguen siendo las de ejemplo.
+  // Lo tuyo no cambia: ni datos/, ni lo que has añadido o editado en el panel.
+  const SIN_EJEMPLOS = almacen.leer('sinEjemplos', false) === true;
+  if (SIN_EJEMPLOS) {
+    const E = P.ejemplo || {};
+    const editados = (clave) => Object.keys((almacen.leer(clave, null) || {}).editados || {});
+    const vaciar = (clave, vacio) => { if (P[clave] === E[clave]) P[clave] = vacio; };
+    const misHabitos = editados('habitosLista'), misPersonas = editados('personas');
+    vaciar('persona', { ...P.persona, nombre: '', foco: '' }); // la ciudad se queda, para el tiempo
+    vaciar('vence', []); vaciar('suscripciones', []); vaciar('ahorro', []); vaciar('objetivos', []);
+    vaciar('salud', { sueno: [], peso: [] });
+    vaciar('dinero', { presupuesto: 0, categorias: E.dinero.categorias.map((c) => ({ ...c, presupuesto: 0 })), gastos: [], mesPasadoHastaHoy: 0 });
+    vaciar('habitos', E.habitos.filter((h) => misHabitos.includes(h.id)).map((h) => ({ ...h, dias: {} })));
+    vaciar('gente', E.gente.filter((p) => misPersonas.includes(p.id)));
+    if (P.calendario.fuente === 'ejemplo') P.calendario.eventos = [];
+  }
+  const sinDatos = (que) => `<div class="vacio-tarjeta"><p>Aún no hay datos. Dile a Claude: «pon ${que}».</p></div>`;
 
   // Lo que pones en Ajustes manda sobre los datos de ejemplo y sobre datos/mis-datos.js
   Object.assign(P.persona, almacen.leer('ajustes', {}));
@@ -241,8 +259,8 @@
 
   // ── Menú lateral ─────────────────────────────────────────────────────
   function pintarUsuario() {
-    $('#usuario-nombre').textContent = P.persona.nombre;
-    $('#avatar').textContent = P.persona.nombre.charAt(0).toUpperCase();
+    $('#usuario-nombre').textContent = P.persona.nombre || 'Pon tu nombre';
+    $('#avatar').textContent = (P.persona.nombre || '?').charAt(0).toUpperCase();
   }
   pintarUsuario();
   // Todas las secciones del panel, en el orden en que se ven: id, nombre e icono
@@ -305,7 +323,7 @@
     const real = CAL.fuente !== 'ejemplo';
     const act = CAL.actualizado ? desdeIso(CAL.actualizado) : null;
     $('#sync').innerHTML = `<span class="sync-punto ${real ? 'ok' : ''}"></span>
-      <div><strong>${NOMBRE_CAL}</strong><small>${real && act ? 'Actualizado ' + cuando(diasEntre(HOY, act)) + ' a las ' + hm(act) : 'Agenda de ejemplo'}</small></div>`;
+      <div><strong>${NOMBRE_CAL}</strong><small>${real && act ? 'Actualizado ' + cuando(diasEntre(HOY, act)) + ' a las ' + hm(act) : SIN_EJEMPLOS ? 'Sin conectar' : 'Agenda de ejemplo'}</small></div>`;
   }
 
   // ── Hoy ──────────────────────────────────────────────────────────────
@@ -331,7 +349,7 @@
 
     const lineas = [];
     const agenda = activa('calendario');
-    if (agenda) lineas.push(`${ico('calendario')}<span>Hoy tienes <b>${deHoy.length} cosas</b> en la agenda y <b>${duracion(libreMin)} libres</b> entre las 8 y las 22.</span>`);
+    if (agenda) lineas.push(`${ico('calendario')}<span>${deHoy.length ? `Hoy tienes <b>${deHoy.length} ${deHoy.length === 1 ? 'cosa' : 'cosas'}</b>` : 'Hoy no tienes nada'} en la agenda y <b>${duracion(libreMin)} libres</b> entre las 8 y las 22.</span>`);
     if (agenda && ahoraEv) lineas.push(`${ico('reloj')}<span>Ahora: <b>${esc(ahoraEv.titulo)}</b>${siguiente ? `. Después, <b>${esc(siguiente.titulo)}</b> a las ${hm(siguiente.ini)}` : ''}.</span>`);
     else if (agenda && siguiente) { const m = Math.round((siguiente.ini - AHORA) / 6e4); lineas.push(`${ico('reloj')}<span>Lo siguiente: <b>${esc(siguiente.titulo)}</b> ${m < 90 ? `en <b>${m} min</b>` : `a las <b>${hm(siguiente.ini)}</b>`}.</span>`); }
     if (tiempo && tiempo.lluviaDesde !== null && tiempo.lluviaDesde !== undefined) lineas.push(`${ico('paraguas')}<span><b>Lluvia desde las ${tiempo.lluviaDesde}:00</b>: coge paraguas.</span>`);
@@ -346,7 +364,7 @@
       <div class="hero-cuerpo">
         <div class="hero-texto">
           <p class="hero-fecha">${fecha}</p>
-          <h1>${saludo()}, <em>${esc(P.persona.nombre)}</em></h1>
+          <h1>${saludo()}${P.persona.nombre ? `, <em>${esc(P.persona.nombre)}</em>` : ''}</h1>
           <ul class="resumen">${lineas.map((l, i) => `<li style="--i:${i}">${l}</li>`).join('')}</ul>
         </div>
         <div class="tiempo" title="${t.ejemplo ? 'Tiempo de ejemplo' : 'Tiempo de Open-Meteo'}">
@@ -356,7 +374,7 @@
         </div>
       </div>
       ${agenda ? lineaDelDia(libre) : ''}
-      <div class="hero-foco">${ico('objetivos')}<span>Foco de la semana: <b>${esc(P.persona.foco)}</b></span></div>`;
+      ${P.persona.foco ? `<div class="hero-foco">${ico('objetivos')}<span>Foco de la semana: <b>${esc(P.persona.foco)}</b></span></div>` : ''}`;
     void ocupado;
   }
 
@@ -400,7 +418,7 @@
     const vista = estado.vistaCal;
     const real = CAL.fuente !== 'ejemplo';
     const extra = `<div class="t-acciones">
-      <span class="insignia-google" title="${real ? 'Tu agenda de verdad' : 'Agenda de ejemplo: dile a Claude «actualiza el panel»'}">${ico('google')}${NOMBRE_CAL}</span>
+      <span class="insignia-google" title="${real ? 'Tu agenda de verdad' : 'Dile a Claude «actualiza el panel» para ver tu agenda'}">${ico('google')}${NOMBRE_CAL}</span>
       <div class="segmento" role="tablist">
         <button role="tab" data-vista="semana" aria-selected="${vista === 'semana'}">Semana</button>
         <button role="tab" data-vista="mes" aria-selected="${vista === 'mes'}">Mes</button>
@@ -457,6 +475,7 @@
   function pintarVence() {
     const el = $('#vence');
     const lista = venceOrdenado().sort((a, b) => (estado.vence[a.id] ? 1 : 0) - (estado.vence[b.id] ? 1 : 0));
+    if (!lista.length) { el.innerHTML = cabecera('vence', 'Lo que vence') + sinDatos('lo que me vence: seguros, ITV, DNI…'); return; }
     const mes = lista.filter((v) => !estado.vence[v.id] && diasEntre(HOY, desdeIso(v.fecha)) <= 31).length;
     el.innerHTML = cabecera('vence', 'Lo que vence', chip(`${mes} este mes`, mes ? 'chip-aviso' : '')) +
       `<ul class="vence-lista">${lista.map((v, i) => {
@@ -477,7 +496,8 @@
   }
 
   // ── Dinero ───────────────────────────────────────────────────────────
-  const todosGastos = () => [...P.dinero.gastos, ...estado.gastos].sort((a, b) => a.fecha.localeCompare(b.fecha));
+  // Solo cuentan los gastos del mes en curso
+  const todosGastos = () => [...P.dinero.gastos, ...estado.gastos].filter((g) => g.fecha.slice(0, 7) === iso(HOY).slice(0, 7)).sort((a, b) => a.fecha.localeCompare(b.fecha));
   function pintarDinero() {
     const el = $('#dinero');
     const D = P.dinero;
@@ -493,10 +513,11 @@
     // Gasto acumulado por día
     const acum = []; let s = 0;
     for (let i = 1; i <= d; i++) { s += gastos.filter((g) => desdeIso(g.fecha).getDate() === i).reduce((a, g) => a + g.importe, 0); acum.push({ x: (i - 1) / (diasMes - 1), y: s }); }
-    const max = Math.max(D.presupuesto, prevision) * 1.05;
+    const hay = D.presupuesto > 0; // sin presupuesto no se compara con nada
+    const max = Math.max(D.presupuesto, prevision, 1) * 1.05;
     const a = G.area(acum, { ancho: 600, alto: 170, min: 0, max, color: 'var(--coral)', id: 'dinero' });
     const yPres = a.py(D.presupuesto), xHoy = a.px(acum[acum.length - 1].x), yHoy = a.py(total), yPrev = a.py(prevision);
-    const extra = `<line x1="0" x2="600" y1="${yPres}" y2="${yPres}" class="linea-presupuesto"/>
+    const extra = `${hay ? `<line x1="0" x2="600" y1="${yPres}" y2="${yPres}" class="linea-presupuesto"/>` : ''}
       <line x1="${xHoy}" y1="${yHoy}" x2="600" y2="${yPrev}" class="linea-prevision"/>
       <circle cx="${xHoy}" cy="${yHoy}" r="5" class="punto-hoy"/>`;
     const svg = a.svg.replace('</svg>', extra + '</svg>');
@@ -507,22 +528,22 @@
     el.innerHTML = cabecera('dinero', `Dinero · ${MESES[HOY.getMonth()]}`, `<button class="boton boton-fuerte" id="boton-gasto">${ico('mas')}Gasto</button>`) + `
       <div class="dinero-cima">
         <div class="dinero-grande">
-          <p><strong data-contar="${total}" data-formato="eur">${eur(total)}</strong><span>de ${eur(D.presupuesto)}</span></p>
-          <p class="dinero-sub">${quedan >= 0 ? `Te quedan <b>${eur(quedan)}</b> para ${diasQuedan} días: <b>${eur(quedan / diasQuedan)} al día</b>.` : `Te has pasado <b>${eur(-quedan)}</b> del presupuesto.`}</p>
+          <p><strong data-contar="${total}" data-formato="eur">${eur(total)}</strong><span>${hay ? 'de ' + eur(D.presupuesto) : 'este mes'}</span></p>
+          <p class="dinero-sub">${!hay ? (gastos.length ? `Son <b>${eur(total / d)} al día</b> de media.` : 'Apunta el primero con «+ Gasto».') : quedan >= 0 ? `Te quedan <b>${eur(quedan)}</b> para ${diasQuedan} días: <b>${eur(quedan / diasQuedan)} al día</b>.` : `Te has pasado <b>${eur(-quedan)}</b> del presupuesto.`}</p>
           <div class="dinero-chips">
-            ${chip(`${ico(dif <= 0 ? 'bajada' : 'subida')}${eur(Math.abs(dif))} ${dif <= 0 ? 'menos' : 'más'} que el mes pasado a estas alturas`, dif <= 0 ? 'chip-bien' : 'chip-mal')}
-            ${chip(`Previsión: ${eur(prevision)}`, prevision <= D.presupuesto ? '' : 'chip-mal')}
+            ${!(D.mesPasadoHastaHoy > 0) ? '' : chip(`${ico(dif <= 0 ? 'bajada' : 'subida')}${eur(Math.abs(dif))} ${dif <= 0 ? 'menos' : 'más'} que el mes pasado a estas alturas`, dif <= 0 ? 'chip-bien' : 'chip-mal')}
+            ${gastos.length ? chip(`Previsión: ${eur(prevision)}`, !hay || prevision <= D.presupuesto ? '' : 'chip-mal') : ''}
           </div>
         </div>
-        <div class="dinero-graf">${svg}<div class="dinero-ejes"><span>1 ${MESES_C[HOY.getMonth()]}</span><span>Presupuesto ${eur(D.presupuesto)}</span><span>${diasMes} ${MESES_C[HOY.getMonth()]}</span></div></div>
+        <div class="dinero-graf">${svg}<div class="dinero-ejes"><span>1 ${MESES_C[HOY.getMonth()]}</span><span>${hay ? 'Presupuesto ' + eur(D.presupuesto) : ''}</span><span>${diasMes} ${MESES_C[HOY.getMonth()]}</span></div></div>
       </div>
       <div class="dinero-pie">
         <ul class="categorias">${cats.map((c, i) => {
-          const p = c.gastado / c.presupuesto;
-          return `<li style="--i:${i}"><div><span><i style="background:${colorVar(c.color)}"></i>${esc(c.nombre)}</span><b class="${p > 1 ? 'mal' : ''}">${eur(c.gastado)} <small>/ ${eur(c.presupuesto)}</small></b></div>
+          const p = c.presupuesto > 0 ? c.gastado / c.presupuesto : total ? c.gastado / total : 0; // sin presupuesto, su parte del total
+          return `<li style="--i:${i}"><div><span><i style="background:${colorVar(c.color)}"></i>${esc(c.nombre)}</span><b class="${p > 1 ? 'mal' : ''}">${eur(c.gastado)}${c.presupuesto > 0 ? ` <small>/ ${eur(c.presupuesto)}</small>` : ''}</b></div>
             <div class="barra fina"><span style="--p:${Math.min(1, p)};background:${p > 1 ? 'var(--rojo)' : colorVar(c.color)}"></span></div></li>`;
         }).join('')}</ul>
-        <div class="movimientos"><h3>Últimos movimientos</h3><ul>${ultimos.map((g) => `<li><span><i style="background:${colorVar((D.categorias.find((c) => c.id === g.categoria) || {}).color)}"></i>${esc(g.concepto)}<small>${cuando(diasEntre(HOY, desdeIso(g.fecha)))}</small></span><b>−${eur(g.importe, true)}</b></li>`).join('')}</ul></div>
+        <div class="movimientos"><h3>Últimos movimientos</h3><ul>${!ultimos.length ? '<li>Ninguno este mes</li>' : ''}${ultimos.map((g) => `<li><span><i style="background:${colorVar((D.categorias.find((c) => c.id === g.categoria) || {}).color)}"></i>${esc(g.concepto)}<small>${cuando(diasEntre(HOY, desdeIso(g.fecha)))}</small></span><b>−${eur(g.importe, true)}</b></li>`).join('')}</ul></div>
       </div>`;
     $('#boton-gasto').addEventListener('click', abrirGasto);
   }
@@ -603,6 +624,16 @@
     $('#nada-ajustes').addEventListener('click', () => abrir(true));
     $('#ajustes-cerrar').innerHTML = ico('cerrar');
     $('#ajustes-cerrar').addEventListener('click', () => m.close());
+    $('#ejemplos-texto').textContent = SIN_EJEMPLOS
+      ? 'Los has eliminado. Si quieres volver a ver cómo queda el panel lleno, puedes recuperarlos.'
+      : 'Vacía el panel de los datos inventados. Lo que has añadido o editado tú se queda.';
+    const be = $('#ejemplos-boton');
+    be.textContent = SIN_EJEMPLOS ? 'Recuperar los datos de ejemplo' : 'Eliminar los datos de ejemplo';
+    be.classList.add(SIN_EJEMPLOS ? 'boton-suave' : 'boton-peligro');
+    be.addEventListener('click', async () => {
+      if (!SIN_EJEMPLOS && !await confirmar('¿Eliminar los datos de ejemplo?', 'El panel se quedará solo con lo tuyo: lo que has añadido o editado, tu nota y tus ajustes. Podrás recuperar los ejemplos desde aquí.', 'Eliminar')) return;
+      almacen.guardar('sinEjemplos', !SIN_EJEMPLOS); location.reload();
+    });
     $('#interruptores').addEventListener('change', (ev) => cambiarSeccion(ev.target.dataset.interruptor, ev.target.checked));
     $('#ajustes-buscar').addEventListener('click', buscar);
     m.addEventListener('close', limpiar);
@@ -633,6 +664,7 @@
   function pintarSuscripciones() {
     const el = $('#suscripciones');
     const S = [...P.suscripciones].sort((a, b) => a.cobro.localeCompare(b.cobro));
+    if (!S.length) { el.innerHTML = cabecera('suscripciones', 'Suscripciones') + sinDatos('mis suscripciones'); return; }
     const alMes = S.reduce((s, x) => s + (x.cada === 'año' ? x.precio / 12 : x.precio), 0);
     const mayor = [...S].sort((a, b) => (b.cada === 'año' ? b.precio / 12 : b.precio) - (a.cada === 'año' ? a.precio / 12 : a.precio))[0];
     el.innerHTML = cabecera('suscripciones', 'Suscripciones', chip(S.length + ' activas')) + `
@@ -782,6 +814,7 @@
   function pintarSalud() {
     const el = $('#salud');
     const S = P.salud;
+    if (!S.sueno.length || !S.peso.length) { el.innerHTML = cabecera('salud', 'Salud') + sinDatos('mis datos de salud: sueño, pasos y peso'); return; }
     const medio = S.sueno.reduce((s, x) => s + x.horas, 0) / S.sueno.length;
     const h = Math.floor(medio), m = Math.round((medio - h) * 60);
     const pesoHoy = S.peso[S.peso.length - 1].kg, peso30 = S.peso[0].kg;
@@ -804,6 +837,7 @@
   function pintarObjetivos() {
     const el = $('#objetivos');
     const inicioAno = new Date(HOY.getFullYear(), 0, 1);
+    if (!P.objetivos.length) { el.innerHTML = cabecera('objetivos', `Objetivos ${HOY.getFullYear()}`) + sinDatos('mis objetivos del año'); return; }
     const ritmo = (HOY - inicioAno) / (new Date(HOY.getFullYear() + 1, 0, 1) - inicioAno);
     el.innerHTML = cabecera('objetivos', `Objetivos ${HOY.getFullYear()}`, chip(`<i class="marca-ritmo"></i>dónde deberías ir hoy`)) +
       `<ul class="obj-lista">${P.objetivos.map((o, i) => {
@@ -890,6 +924,7 @@
   // ── Ahorro ───────────────────────────────────────────────────────────
   function pintarAhorro() {
     const el = $('#ahorro');
+    if (!P.ahorro.length) { el.innerHTML = cabecera('ahorro', 'Huchas') + sinDatos('mis huchas de ahorro'); return; }
     const total = P.ahorro.reduce((s, a) => s + a.tengo, 0);
     el.innerHTML = cabecera('ahorro', 'Huchas', chip(eur(total) + ' ahorrados')) +
       `<ul class="huchas">${P.ahorro.map((a, i) => {
@@ -918,16 +953,16 @@
     const diasMes = new Date(HOY.getFullYear(), HOY.getMonth() + 1, 0).getDate();
     const prev = total + (total - gastos.filter((g) => g.importe >= 300).reduce((s, g) => s + g.importe, 0)) / HOY.getDate() * (diasMes - HOY.getDate());
     const dif = P.dinero.presupuesto - prev;
-    if (activa('dinero')) frases.push(['dinero', `A este ritmo cierras ${MESES[HOY.getMonth()]} en <b>${eur(prev)}</b>: ${dif >= 0 ? `${eur(dif)} por debajo` : `${eur(-dif)} por encima`} del presupuesto.`, dif >= 0 ? 'verde' : 'rojo']);
+    if (activa('dinero') && P.dinero.presupuesto > 0) frases.push(['dinero', `A este ritmo cierras ${MESES[HOY.getMonth()]} en <b>${eur(prev)}</b>: ${dif >= 0 ? `${eur(dif)} por debajo` : `${eur(-dif)} por encima`} del presupuesto.`, dif >= 0 ? 'verde' : 'rojo']);
     // La mejor racha
     const mejor = H.map((h) => ({ h, r: rachaHabito(h) })).sort((a, b) => b.r - a.r)[0];
     if (mejor && mejor.r > 1) frases.push([mejor.h.icono, `Tu mejor racha ahora: <b>${mejor.r} días</b> con «${esc(mejor.h.nombre)}».`, mejor.h.color]);
     // Suscripciones
     const alMes = P.suscripciones.reduce((s, x) => s + (x.cada === 'año' ? x.precio / 12 : x.precio), 0);
-    if (activa('suscripciones')) frases.push(['suscripciones', `Tus suscripciones son <b>${Math.round((alMes / P.dinero.presupuesto) * 100)} %</b> de lo que gastas al mes.`, 'ambar']);
+    if (activa('suscripciones') && alMes && P.dinero.presupuesto > 0) frases.push(['suscripciones', `Tus suscripciones son <b>${Math.round((alMes / P.dinero.presupuesto) * 100)} %</b> de lo que gastas al mes.`, 'ambar']);
 
     el.innerHTML = cabecera('datos', 'Lo que dicen tus datos') +
-      (frases.length ? '' : '<div class="vacio-tarjeta"><p>Aquí salen frases sobre tus hábitos, tu salud y tu dinero cuando esas secciones están encendidas.</p></div>') +
+      (frases.length ? '' : '<div class="vacio-tarjeta"><p>Aquí salen frases sobre tus hábitos, tu salud y tu dinero cuando hay datos en esas secciones y están encendidas.</p></div>') +
       `<ul class="datos-lista">${frases.slice(0, 4).map(([ic, t, c], i) => `<li style="--i:${i};--c:var(--${c})"><span>${ico(ic)}</span><p>${t}</p></li>`).join('')}</ul>`;
   }
 
@@ -993,7 +1028,7 @@
   prepararAjustes();
   prepararHabito();
   prepararPersona();
-  if (P.misDatos) $('#restablecer').textContent = 'Borrar lo que he marcado y apuntado';
+  if (P.misDatos || SIN_EJEMPLOS) $('#restablecer').textContent = 'Borrar lo que he marcado y apuntado';
   $('#restablecer').addEventListener('click', async () => {
     if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en hábitos y cumpleaños. Lo que has puesto en Ajustes se conserva. No se puede deshacer.', 'Borrar todo')) return;
     almacen.borrarTodo(); location.reload();

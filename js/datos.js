@@ -151,6 +151,9 @@ window.PANEL = window.PANEL || {};
     { id: 'abuela', nombre: 'Abuela Carmen', cumple: cumple(131), anio: 1938, color: '#B39DFF' },
   ];
 
+  // Copia de lo que es de ejemplo, para poder quitarlo desde Ajustes sin tocar tus datos
+  PANEL.ejemplo = { ...PANEL };
+
   function fechaCorta(d) {
     return d.getDate() + ' ' + ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][d.getMonth()];
   }

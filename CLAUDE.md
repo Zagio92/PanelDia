@@ -13,7 +13,7 @@ Para mí. No soy programador: explícame cada cambio en una frase y sin jerga.
 - `js/graficos.js`: los gráficos, dibujados a mano en SVG (sin librerías).
 - `js/app.js`: pinta cada tarjeta y responde a los clics. Lo que marco se guarda en el navegador (localStorage).
 - Hábitos y cumpleaños se añaden, editan y borran desde el panel. En el navegador se guardan solo los cambios sobre los datos de partida (`panel2:habitosLista`, `panel2:personas`), y lo marcado aparte (`panel2:habitos`, por id). **Nunca cambies el `id` de un hábito**: ahí cuelga su historial.
-- Ajustes (en el menú): mi nombre y mi ciudad (`panel2:ajustes`, mandan sobre los de `datos/mis-datos.js` y los de ejemplo), y qué secciones se ven (`panel2:secciones`, solo las apagadas). Apagar una sección nunca borra sus datos. Una sección nueva se añade a `SECCIONES` en `js/app.js`.
+- Ajustes (en el menú): mi nombre y mi ciudad (`panel2:ajustes`, mandan sobre los de `datos/mis-datos.js` y los de ejemplo), y qué secciones se ven (`panel2:secciones`, solo las apagadas). Apagar una sección nunca borra sus datos. «Eliminar los datos de ejemplo» (`panel2:sinEjemplos`) vacía solo lo que no venga de `datos/`: cada tarjeta tiene que saber pintarse sin datos. Una sección nueva se añade a `SECCIONES` en `js/app.js`.
 - `js/version.js`: el número de versión. El panel lo compara con el publicado en GitHub y avisa si hay uno mayor.
 - `css/estilos.css`: el diseño. Colores en variables al principio, con modo oscuro y claro.
 - `datos/`: lo privado. Además de esos dos archivos, los que te dejo para que los leas (movimientos del banco, exportación de salud, pólizas…). Está en `.gitignore`: no se sube a Git.
