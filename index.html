@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Panel de vida</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -94,6 +94,21 @@
         <button type="submit" class="boton boton-fuerte">Guardar</button>
       </div>
     </form>
+  </dialog>
+
+  <nav class="barra-movil" id="barra-movil" aria-label="Menú rápido"></nav>
+
+  <dialog class="modal" id="modal-menu" aria-labelledby="menu-titulo">
+    <div class="modal-cabeza">
+      <h3 id="menu-titulo">Secciones</h3>
+      <button type="button" class="boton-icono" id="menu-cerrar" aria-label="Cerrar el menú" autofocus></button>
+    </div>
+    <div class="menu-hoja" id="menu-hoja"></div>
+    <div class="menu-hoja menu-hoja-pie">
+      <button type="button" id="menu-ajustes"></button>
+      <button type="button" id="menu-personalizar"></button>
+      <button type="button" id="menu-tema"></button>
+    </div>
   </dialog>
 
   <dialog class="modal modal-ancho" id="modal-ajustes" aria-labelledby="ajustes-titulo">

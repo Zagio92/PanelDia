@@ -113,6 +113,7 @@
     lapiz: '<path d="M15.5 4.5 19.5 8.5 9 19H5v-4L15.5 4.5Z"/>',
     subir: '<path d="M12 19V5M6 11l6-6 6 6"/>',
     bajar: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
     asa: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" stroke-width="2.8"/>',
     personalizar: '<rect x="3.5" y="3.5" width="7" height="9" rx="2"/><rect x="13.5" y="3.5" width="7" height="5" rx="2"/><rect x="13.5" y="11.5" width="7" height="9" rx="2"/><rect x="3.5" y="15.5" width="7" height="5" rx="2"/>',
     cerrar: '<path d="M6 6l12 12M18 6 6 18"/>',
@@ -313,6 +314,8 @@
   let vigia = null;
   function marcarAbierta(id) {
     seccionAbierta = id;
+    const enBarra = $(`#barra-movil [data-seccion="${id}"]`);
+    $$('#barra-movil button').forEach((b) => b.classList.toggle('activo', !enBarra && activa(id)));
     $$('[data-seccion]').forEach((a) => a.classList.toggle('activo', a.dataset.seccion === id));
   }
   function irA(id) {
@@ -326,12 +329,17 @@
   function pintarMenu() {
     const activas = seccionesActivas();
     $('#menu').innerHTML = activas.map(([id, txt, ic]) => `<a href="#${id}" data-seccion="${id}">${ico(ic)}<span>${esc(txt)}</span></a>`).join('');
+    // Barra de abajo en el móvil: las cuatro primeras y «Más», con todas
+    const enlace = ([id, txt, ic]) => `<a href="#${id}" data-seccion="${id}">${ico(ic)}<span>${esc(txt)}</span></a>`;
+    $('#barra-movil').innerHTML = activas.slice(0, 4).map(enlace).join('') + `<button type="button" id="abrir-menu">${ico('menu')}<span>Más</span></button>`;
+    $('#menu-hoja').innerHTML = activas.map(enlace).join('');
+    $('#abrir-menu').addEventListener('click', () => $('#modal-menu').showModal());
     // Resalta la sección que estás viendo
     if (vigia) vigia.disconnect();
     vigia = new IntersectionObserver((ents) => { ents.forEach((en) => { if (en.isIntersecting) marcarAbierta(en.target.id); }); }, { rootMargin: '-35% 0px -60% 0px' });
     activas.forEach(([id]) => vigia.observe(document.getElementById(id)));
     marcarAbierta(seccionAbierta);
-    $$('#menu a').forEach((a) => a.addEventListener('click', (ev) => { ev.preventDefault(); irA(a.dataset.seccion); }));
+    $$('a[data-seccion]').forEach((a) => a.addEventListener('click', (ev) => { ev.preventDefault(); $('#modal-menu').close(); irA(a.dataset.seccion); }));
   }
   // Enseña u oculta cada sección. Los datos no se tocan.
   function aplicarSecciones() {
@@ -386,6 +394,10 @@
     const caja = $('#fichas');
     $('#abrir-personalizar').innerHTML = ico('personalizar') + 'Personalizar el panel';
     $('#abrir-personalizar').addEventListener('click', () => personalizar(true));
+    $('#menu-cerrar').innerHTML = ico('cerrar');
+    $('#menu-cerrar').addEventListener('click', () => $('#modal-menu').close());
+    $('#menu-personalizar').innerHTML = ico('personalizar') + '<span>Personalizar</span>';
+    $('#menu-personalizar').addEventListener('click', () => { $('#modal-menu').close(); personalizar(true); });
     $('#personalizar-listo').addEventListener('click', () => { personalizar(false); avisar('Panel personalizado'); });
     $('#personalizar-original').addEventListener('click', async () => {
       if (!await confirmar('¿Volver al original?', 'Las secciones recuperan su nombre y su orden de fábrica. Tus datos no cambian.', 'Volver al original')) return;
@@ -785,6 +797,8 @@
     };
     $$('[data-ajustes]').forEach((b) => { b.innerHTML = ico('ajustes') + '<span>Ajustes</span>'; b.addEventListener('click', () => abrir()); });
     $('#abrir-ajustes').addEventListener('click', () => abrir());
+    $('#menu-ajustes').innerHTML = ico('ajustes') + '<span>Ajustes</span>';
+    $('#menu-ajustes').addEventListener('click', () => { $('#modal-menu').close(); abrir(); });
     $('#nada-ajustes').addEventListener('click', () => abrir(true));
     $('#ajustes-cerrar').innerHTML = ico('cerrar');
     $('#ajustes-cerrar').addEventListener('click', () => m.close());
@@ -1145,9 +1159,10 @@
   // ── Tema, avisos y animaciones ───────────────────────────────────────
   function prepararTema() {
     const b = $('#boton-tema');
-    const pinta = () => { const oscuro = (document.documentElement.dataset.theme || 'dark') === 'dark'; b.innerHTML = ico(oscuro ? 'temaClaro' : 'tema'); };
+    const pinta = () => { const oscuro = (document.documentElement.dataset.theme || 'dark') === 'dark'; b.innerHTML = ico(oscuro ? 'temaClaro' : 'tema'); $('#menu-tema').innerHTML = b.innerHTML + `<span>Modo ${oscuro ? 'claro' : 'oscuro'}</span>`; };
     if (!document.documentElement.dataset.theme) document.documentElement.dataset.theme = 'dark';
     pinta();
+    $('#menu-tema').addEventListener('click', () => b.click());
     b.addEventListener('click', () => {
       const nuevo = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
       document.documentElement.dataset.theme = nuevo; almacen.guardar('tema', nuevo); pinta();

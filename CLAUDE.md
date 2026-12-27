@@ -15,7 +15,7 @@ Para mí. No soy programador: explícame cada cambio en una frase y sin jerga.
 - Vencimientos, hábitos y cumpleaños se añaden, editan y borran desde el panel. En el navegador se guardan solo los cambios sobre los datos de partida (`panel2:venceLista`, `panel2:habitosLista`, `panel2:personas`), y lo marcado aparte (`panel2:habitos`, por id). **Nunca cambies el `id` de un hábito**: ahí cuelga su historial.
 - Ajustes (en el menú): mi nombre y mi ciudad (`panel2:ajustes`, mandan sobre los de `datos/mis-datos.js` y los de ejemplo), y qué secciones se ven (`panel2:secciones`, solo las apagadas). Con «Personalizar el panel» (al final de la página) cambio los nombres (`panel2:nombres`) y el orden (`panel2:orden`); el ancho de cada tarjeta lo reparte `repartir()`. Apagar una sección nunca borra sus datos. «Eliminar los datos de ejemplo» (`panel2:sinEjemplos`) vacía solo lo que no venga de `datos/`: cada tarjeta tiene que saber pintarse sin datos. Una sección nueva se añade a `SECCIONES` en `js/app.js`.
 - `js/version.js`: el número de versión. El panel lo compara con el publicado en GitHub y avisa si hay uno mayor.
-- `css/estilos.css`: el diseño. Colores en variables al principio, con modo oscuro y claro.
+- `css/estilos.css`: el diseño. Móvil hasta 760 px (barra abajo), tablet hasta 1320 px (menú estrecho, 2 columnas) y PC. Cada tarjeta se adapta a su propio ancho con `@container`. Colores en variables al principio, con modo oscuro y claro.
 - `datos/`: lo privado. Además de esos dos archivos, los que te dejo para que los leas (movimientos del banco, exportación de salud, pólizas…). Está en `.gitignore`: no se sube a Git.
 
 ## «Actualiza el panel»
