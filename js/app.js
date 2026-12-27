@@ -20,8 +20,8 @@
   const almacen = {
     leer(k, def) { try { const v = localStorage.getItem('panel2:' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } },
     guardar(k, v) { try { localStorage.setItem('panel2:' + k, JSON.stringify(v)); } catch (e) {} },
-    // Borra lo marcado y apuntado. El nombre y la ciudad de Ajustes se conservan.
-    borrarTodo() { try { Object.keys(localStorage).filter((k) => k.startsWith('panel2:') && k !== 'panel2:ajustes').forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
+    // Borra lo marcado y apuntado. Lo que se pone en Ajustes se conserva.
+    borrarTodo() { try { Object.keys(localStorage).filter((k) => k.startsWith('panel2:') && k !== 'panel2:ajustes' && k !== 'panel2:secciones').forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
   };
 
   // Lo que pones en Ajustes manda sobre los datos de ejemplo y sobre datos/mis-datos.js
@@ -93,6 +93,7 @@
     temaClaro: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.2M12 19.8V22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2 12h2.2M19.8 12H22M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>',
     ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     lapiz: '<path d="M15.5 4.5 19.5 8.5 9 19H5v-4L15.5 4.5Z"/>',
+    cerrar: '<path d="M6 6l12 12M18 6 6 18"/>',
     google: '<rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M9 14.5h6M12 11.5v6"/>',
   };
   const ico = (n, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] || ''}</svg>`;
@@ -107,7 +108,9 @@
     gastos: almacen.leer('gastos', []),
     nota: almacen.leer('nota', ''),
     vistaCal: almacen.leer('vistaCal', 'semana'),
+    secciones: almacen.leer('secciones', {}) || {}, // { id: false } las apagadas
   };
+  const activa = (id) => estado.secciones[id] !== false;
 
   // ── Listas que se pueden editar ──────────────────────────────────────
   // En el navegador solo se guardan los cambios sobre los datos de partida:
@@ -168,14 +171,14 @@
   const nombreCumple = (t) => String(t).replace(/^cumple(años)?\s+(de\s+)?/i, '').trim() || String(t);
   // Cumpleaños del calendario que no están ya en «Gente que importa»
   const cumplesDelCalendario = () => {
-    const ya = new Set(PERSONAS.todos().filter((p) => p.cumple).map((p) => sinAcentos(p.nombre) + p.cumple));
+    const ya = new Set((activa('gente') ? PERSONAS.todos() : []).filter((p) => p.cumple).map((p) => sinAcentos(p.nombre) + p.cumple));
     return delCalendario.filter((e) => e.calendario === 'cumples' && !ya.has(sinAcentos(nombreCumple(e.titulo)) + iso(e.ini).slice(5)));
   };
   // La agenda que se pinta: el calendario más los cumpleaños de «Gente que importa»
   let eventos = [];
   function montarEventos() {
     const a = HOY.getFullYear();
-    const deGente = PERSONAS.todos().filter((p) => p.cumple).flatMap((p) => [a - 1, a, a + 1].map((x) => ({ titulo: 'Cumple de ' + p.nombre, calendario: 'cumples', ini: cumpleEn(p, x), fin: null, todoElDia: true })));
+    const deGente = (activa('gente') ? PERSONAS.todos() : []).filter((p) => p.cumple).flatMap((p) => [a - 1, a, a + 1].map((x) => ({ titulo: 'Cumple de ' + p.nombre, calendario: 'cumples', ini: cumpleEn(p, x), fin: null, todoElDia: true })));
     eventos = [...delCalendario.filter((e) => e.calendario !== 'cumples'), ...cumplesDelCalendario(), ...deGente].sort((x, y) => x.ini - y.ini);
   }
   montarEventos();
@@ -242,12 +245,57 @@
     $('#avatar').textContent = P.persona.nombre.charAt(0).toUpperCase();
   }
   pintarUsuario();
+  // Todas las secciones del panel, en el orden en que se ven: id, nombre e icono
   const SECCIONES = [
     ['hoy', 'Hoy', 'hoy'], ['calendario', 'Calendario', 'calendario'], ['vence', 'Lo que vence', 'vence'], ['dinero', 'Dinero', 'dinero'],
-    ['habitos', 'Hábitos', 'habitos'], ['salud', 'Salud', 'salud'], ['objetivos', 'Objetivos', 'objetivos'], ['gente', 'Gente', 'gente'],
+    ['habitos', 'Hábitos', 'habitos'], ['salud', 'Salud', 'salud'], ['suscripciones', 'Suscripciones', 'suscripciones'], ['objetivos', 'Objetivos', 'objetivos'],
+    ['gente', 'Gente que importa', 'gente'], ['ahorro', 'Huchas', 'ahorro'], ['datos', 'Tus datos', 'datos'], ['nota', 'Notas', 'nota'],
   ];
+  const seccionesActivas = () => SECCIONES.filter(([id]) => activa(id));
+  let seccionAbierta = 'hoy'; // la que se está viendo
+  let vigia = null;
+  function marcarAbierta(id) {
+    seccionAbierta = id;
+    $$('[data-seccion]').forEach((a) => a.classList.toggle('activo', a.dataset.seccion === id));
+  }
+  function irA(id) {
+    const s = document.getElementById(id);
+    if (!s) return;
+    history.replaceState(null, '', '#' + id);
+    s.scrollIntoView({ block: 'start' });
+    marcarAbierta(id);
+  }
+  function pintarMenu() {
+    const activas = seccionesActivas();
+    $('#menu').innerHTML = activas.map(([id, txt, ic]) => `<a href="#${id}" data-seccion="${id}">${ico(ic)}<span>${txt}</span></a>`).join('');
+    // Resalta la sección que estás viendo
+    if (vigia) vigia.disconnect();
+    vigia = new IntersectionObserver((ents) => { ents.forEach((en) => { if (en.isIntersecting) marcarAbierta(en.target.id); }); }, { rootMargin: '-35% 0px -60% 0px' });
+    activas.forEach(([id]) => vigia.observe(document.getElementById(id)));
+    marcarAbierta(seccionAbierta);
+  }
+  // Enseña u oculta cada sección. Los datos no se tocan.
+  function aplicarSecciones() {
+    SECCIONES.forEach(([id]) => { document.getElementById(id).hidden = !activa(id); });
+    const activas = seccionesActivas();
+    $('#nada').hidden = activas.length > 0;
+    $('#pie').hidden = !activas.length;
+    $('#rejilla').hidden = !activas.some(([id]) => id !== 'hoy');
+    $('#sync').hidden = !activa('calendario');
+    pintarMenu();
+  }
+  function cambiarSeccion(id, si) {
+    const eraAbierta = seccionAbierta === id;
+    if (si) delete estado.secciones[id]; else estado.secciones[id] = false;
+    almacen.guardar('secciones', estado.secciones);
+    aplicarSecciones();
+    // Lo que se nombra en otras tarjetas también aparece o desaparece
+    montarEventos(); pintarHoy(TIEMPO); pintarCalendario(); pintarSalud(); pintarDatos();
+    const primera = seccionesActivas()[0];
+    if (primera && (!si && eraAbierta || !activa(seccionAbierta))) irA(primera[0]);
+  }
+
   function pintarLateral() {
-    $('#menu').innerHTML = SECCIONES.map(([id, txt, ic]) => `<a href="#${id}" data-id="${id}">${ico(ic)}<span>${txt}</span></a>`).join('');
     const inicioAno = new Date(HOY.getFullYear(), 0, 1);
     const finAno = new Date(HOY.getFullYear() + 1, 0, 1);
     const pct = (AHORA - inicioAno) / (finAno - inicioAno);
@@ -258,13 +306,6 @@
     const act = CAL.actualizado ? desdeIso(CAL.actualizado) : null;
     $('#sync').innerHTML = `<span class="sync-punto ${real ? 'ok' : ''}"></span>
       <div><strong>${NOMBRE_CAL}</strong><small>${real && act ? 'Actualizado ' + cuando(diasEntre(HOY, act)) + ' a las ' + hm(act) : 'Agenda de ejemplo'}</small></div>`;
-
-    // Resalta la sección que estás viendo
-    const enlaces = $$('#menu a');
-    const obs = new IntersectionObserver((ents) => {
-      ents.forEach((en) => { if (en.isIntersecting) enlaces.forEach((a) => a.classList.toggle('activo', a.dataset.id === en.target.id)); });
-    }, { rootMargin: '-35% 0px -60% 0px' });
-    SECCIONES.forEach(([id]) => { const s = document.getElementById(id); if (s) obs.observe(s); });
   }
 
   // ── Hoy ──────────────────────────────────────────────────────────────
@@ -289,12 +330,13 @@
     const cumple = eventos.find((e) => e.calendario === 'cumples' && e.ini >= HOY && diasEntre(HOY, e.ini) <= 7);
 
     const lineas = [];
-    lineas.push(`${ico('calendario')}<span>Hoy tienes <b>${deHoy.length} cosas</b> en la agenda y <b>${duracion(libreMin)} libres</b> entre las 8 y las 22.</span>`);
-    if (ahoraEv) lineas.push(`${ico('reloj')}<span>Ahora: <b>${esc(ahoraEv.titulo)}</b>${siguiente ? `. Después, <b>${esc(siguiente.titulo)}</b> a las ${hm(siguiente.ini)}` : ''}.</span>`);
-    else if (siguiente) { const m = Math.round((siguiente.ini - AHORA) / 6e4); lineas.push(`${ico('reloj')}<span>Lo siguiente: <b>${esc(siguiente.titulo)}</b> ${m < 90 ? `en <b>${m} min</b>` : `a las <b>${hm(siguiente.ini)}</b>`}.</span>`); }
+    const agenda = activa('calendario');
+    if (agenda) lineas.push(`${ico('calendario')}<span>Hoy tienes <b>${deHoy.length} cosas</b> en la agenda y <b>${duracion(libreMin)} libres</b> entre las 8 y las 22.</span>`);
+    if (agenda && ahoraEv) lineas.push(`${ico('reloj')}<span>Ahora: <b>${esc(ahoraEv.titulo)}</b>${siguiente ? `. Después, <b>${esc(siguiente.titulo)}</b> a las ${hm(siguiente.ini)}` : ''}.</span>`);
+    else if (agenda && siguiente) { const m = Math.round((siguiente.ini - AHORA) / 6e4); lineas.push(`${ico('reloj')}<span>Lo siguiente: <b>${esc(siguiente.titulo)}</b> ${m < 90 ? `en <b>${m} min</b>` : `a las <b>${hm(siguiente.ini)}</b>`}.</span>`); }
     if (tiempo && tiempo.lluviaDesde !== null && tiempo.lluviaDesde !== undefined) lineas.push(`${ico('paraguas')}<span><b>Lluvia desde las ${tiempo.lluviaDesde}:00</b>: coge paraguas.</span>`);
-    if (vencePronto) { const n = diasEntre(HOY, desdeIso(vencePronto.fecha)); lineas.push(`${ico('aviso')}<span><b>${n === 0 ? 'Hoy' : n + ' días'}</b> para: ${esc(vencePronto.que.toLowerCase())}.</span>`); }
-    if (cumple) lineas.push(`${ico('regalo')}<span>${esc(cumple.titulo)} <b>${cuando(diasEntre(HOY, cumple.ini))}</b>.</span>`);
+    if (activa('vence') && vencePronto) { const n = diasEntre(HOY, desdeIso(vencePronto.fecha)); lineas.push(`${ico('aviso')}<span><b>${n === 0 ? 'Hoy' : n + ' días'}</b> para: ${esc(vencePronto.que.toLowerCase())}.</span>`); }
+    if (activa('gente') && cumple) lineas.push(`${ico('regalo')}<span>${esc(cumple.titulo)} <b>${cuando(diasEntre(HOY, cumple.ini))}</b>.</span>`);
 
     const fecha = `${cap(DIAS[HOY.getDay()])}, ${HOY.getDate()} de ${MESES[HOY.getMonth()]} · semana ${semanaIso(HOY)}`;
     const t = tiempo || TIEMPO_EJEMPLO;
@@ -313,7 +355,7 @@
           <div class="tiempo-horas">${t.horas.map((h) => `<div class="${h.lluvia >= 50 ? 'llueve' : ''}"><small>${h.h}:00</small>${ico(iconoTiempo(h.codigo))}<b>${h.temp}°</b><em>${h.lluvia} %</em></div>`).join('')}</div>
         </div>
       </div>
-      ${lineaDelDia(libre)}
+      ${agenda ? lineaDelDia(libre) : ''}
       <div class="hero-foco">${ico('objetivos')}<span>Foco de la semana: <b>${esc(P.persona.foco)}</b></span></div>`;
     void ocupado;
   }
@@ -508,7 +550,7 @@
     });
   }
 
-  // ── Ajustes: nombre y ciudad ─────────────────────────────────────────
+  // ── Ajustes: nombre, ciudad y secciones ──────────────────────────────
   // La ciudad se busca en Open-Meteo (el mismo servicio del tiempo) solo al pulsar «Buscar» o «Guardar».
   async function buscarCiudades(texto) {
     const ctl = new AbortController(); const reloj = setTimeout(() => ctl.abort(), 6000);
@@ -525,12 +567,14 @@
     let elegida = null; // { ciudad, lat, lon }
     let turno = 0; // para ignorar respuestas de búsquedas anteriores
     const limpiar = () => { turno++; lista.innerHTML = ''; estadoTxt.textContent = ''; };
-    const abrir = () => {
+    const abrir = (aSecciones) => {
       limpiar();
       elegida = actual();
+      $('#interruptores').innerHTML = SECCIONES.map(([id, txt, ic]) => `<label class="interruptor"><span>${ico(ic)}${txt}</span><input type="checkbox" role="switch" data-interruptor="${id}" ${activa(id) ? 'checked' : ''}></label>`).join('');
       form.elements.nombre.value = P.persona.nombre;
       campo.value = P.persona.ciudad;
       m.showModal();
+      if (aSecciones === true) $('#ajustes-secciones').scrollIntoView({ block: 'start' }); else m.scrollTop = 0;
     };
     const buscar = async () => {
       const texto = campo.value.trim();
@@ -554,9 +598,12 @@
         if (mio === turno) estadoTxt.textContent = 'No he podido buscar la ciudad. Comprueba la conexión y prueba otra vez.';
       }
     };
-    $$('[data-ajustes]').forEach((b) => { b.innerHTML = ico('ajustes'); b.addEventListener('click', abrir); });
-    $('#abrir-ajustes').addEventListener('click', abrir);
-    $('#ajustes-cancelar').addEventListener('click', () => m.close());
+    $$('[data-ajustes]').forEach((b) => { b.innerHTML = ico('ajustes') + '<span>Ajustes</span>'; b.addEventListener('click', () => abrir()); });
+    $('#abrir-ajustes').addEventListener('click', () => abrir());
+    $('#nada-ajustes').addEventListener('click', () => abrir(true));
+    $('#ajustes-cerrar').innerHTML = ico('cerrar');
+    $('#ajustes-cerrar').addEventListener('click', () => m.close());
+    $('#interruptores').addEventListener('change', (ev) => cambiarSeccion(ev.target.dataset.interruptor, ev.target.checked));
     $('#ajustes-buscar').addEventListener('click', buscar);
     m.addEventListener('close', limpiar);
     campo.addEventListener('input', () => { elegida = null; limpiar(); });
@@ -739,7 +786,7 @@
     const h = Math.floor(medio), m = Math.round((medio - h) * 60);
     const pesoHoy = S.peso[S.peso.length - 1].kg, peso30 = S.peso[0].kg;
     const pa = G.area(S.peso.map((p, i) => ({ x: i / (S.peso.length - 1), y: p.kg })), { ancho: 300, alto: 70, color: 'var(--violeta)', id: 'peso' });
-    const cita = eventos.find((e) => e.calendario === 'salud' && e.ini >= AHORA && !/gimnasio/i.test(e.titulo));
+    const cita = activa('calendario') && eventos.find((e) => e.calendario === 'salud' && e.ini >= AHORA && !/gimnasio/i.test(e.titulo));
     el.innerHTML = cabecera('salud', 'Salud', chip(`Sueño: meta ${String(S.suenoMeta).replace('.', ',')} h`)) + `
       <div class="salud-tres">
         <div class="mini"><small>${ico('luna')}Sueño medio</small><strong>${h}<span>h</span> ${String(m).padStart(2, '0')}</strong><em>${medio >= S.suenoMeta ? 'Bien' : `Te faltan ${Math.round((S.suenoMeta - medio) * 60)} min`}</em></div>
@@ -857,10 +904,10 @@
     const el = $('#datos');
     const frases = [];
     // Sueño los días que andas
-    const H = HABITOS.todos();
+    const H = activa('habitos') ? HABITOS.todos() : [];
     const andar = H.find((h) => h.id === 'andar');
     const con = [], sin = [];
-    if (andar) P.salud.sueno.forEach((s) => { const antes = iso(masDias(desdeIso(s.fecha), -1)); (hechoHabito(andar, antes) ? con : sin).push(s.horas); });
+    if (andar && activa('salud')) P.salud.sueno.forEach((s) => { const antes = iso(masDias(desdeIso(s.fecha), -1)); (hechoHabito(andar, antes) ? con : sin).push(s.horas); });
     if (con.length && sin.length) {
       const dif = Math.round(((con.reduce((a, b) => a + b, 0) / con.length) - (sin.reduce((a, b) => a + b, 0) / sin.length)) * 60);
       if (dif > 0) frases.push(['luna', `Los días que cumples «${esc(andar.nombre)}», esa noche duermes <b>${dif} min más</b> de media.`, 'violeta']);
@@ -871,15 +918,16 @@
     const diasMes = new Date(HOY.getFullYear(), HOY.getMonth() + 1, 0).getDate();
     const prev = total + (total - gastos.filter((g) => g.importe >= 300).reduce((s, g) => s + g.importe, 0)) / HOY.getDate() * (diasMes - HOY.getDate());
     const dif = P.dinero.presupuesto - prev;
-    frases.push(['dinero', `A este ritmo cierras ${MESES[HOY.getMonth()]} en <b>${eur(prev)}</b>: ${dif >= 0 ? `${eur(dif)} por debajo` : `${eur(-dif)} por encima`} del presupuesto.`, dif >= 0 ? 'verde' : 'rojo']);
+    if (activa('dinero')) frases.push(['dinero', `A este ritmo cierras ${MESES[HOY.getMonth()]} en <b>${eur(prev)}</b>: ${dif >= 0 ? `${eur(dif)} por debajo` : `${eur(-dif)} por encima`} del presupuesto.`, dif >= 0 ? 'verde' : 'rojo']);
     // La mejor racha
     const mejor = H.map((h) => ({ h, r: rachaHabito(h) })).sort((a, b) => b.r - a.r)[0];
     if (mejor && mejor.r > 1) frases.push([mejor.h.icono, `Tu mejor racha ahora: <b>${mejor.r} días</b> con «${esc(mejor.h.nombre)}».`, mejor.h.color]);
     // Suscripciones
     const alMes = P.suscripciones.reduce((s, x) => s + (x.cada === 'año' ? x.precio / 12 : x.precio), 0);
-    frases.push(['suscripciones', `Tus suscripciones son <b>${Math.round((alMes / P.dinero.presupuesto) * 100)} %</b> de lo que gastas al mes.`, 'ambar']);
+    if (activa('suscripciones')) frases.push(['suscripciones', `Tus suscripciones son <b>${Math.round((alMes / P.dinero.presupuesto) * 100)} %</b> de lo que gastas al mes.`, 'ambar']);
 
     el.innerHTML = cabecera('datos', 'Lo que dicen tus datos') +
+      (frases.length ? '' : '<div class="vacio-tarjeta"><p>Aquí salen frases sobre tus hábitos, tu salud y tu dinero cuando esas secciones están encendidas.</p></div>') +
       `<ul class="datos-lista">${frases.slice(0, 4).map(([ic, t, c], i) => `<li style="--i:${i};--c:var(--${c})"><span>${ico(ic)}</span><p>${t}</p></li>`).join('')}</ul>`;
   }
 
@@ -939,6 +987,7 @@
     pintarHabitos(); pintarSalud(); pintarObjetivos(); pintarGente(); pintarAhorro(); pintarDatos(); pintarNota();
   }
   pintarTodo();
+  aplicarSecciones();
   prepararTema();
   prepararModal();
   prepararAjustes();
@@ -949,6 +998,8 @@
     if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en hábitos y cumpleaños. Lo que has puesto en Ajustes se conserva. No se puede deshacer.', 'Borrar todo')) return;
     almacen.borrarTodo(); location.reload();
   });
+  // Si la dirección apunta a una sección apagada, va a la primera encendida
+  if (location.hash && seccionesActivas().length && !activa(location.hash.slice(1))) irA(seccionesActivas()[0][0]);
   requestAnimationFrame(() => { document.body.classList.add('listo'); animarEntrada(); });
   comprobarVersion();
   if (!TIEMPO) cargarTiempo().then((t) => { TIEMPO = t; pintarHoy(t); $('#hoy').classList.add('visto'); });

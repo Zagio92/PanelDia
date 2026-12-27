@@ -20,13 +20,13 @@
       <span class="marca-texto">Panel de vida <em>2.0</em></span>
     </div>
     <nav class="menu" id="menu"></nav>
+    <button class="menu-boton" data-ajustes></button>
     <div class="lateral-pie">
       <div class="sync" id="sync"></div>
       <div class="ano" id="ano"></div>
       <div class="usuario">
         <span class="avatar" id="avatar">V</span>
         <div class="usuario-texto"><strong id="usuario-nombre">Víctor</strong><small>Mi panel</small></div>
-        <button class="boton-icono" data-ajustes title="Ajustes" aria-label="Ajustes"></button>
         <button class="boton-icono" id="boton-tema" title="Cambiar entre modo claro y oscuro" aria-label="Cambiar entre modo claro y oscuro"></button>
       </div>
     </div>
@@ -36,7 +36,13 @@
     <div class="version-nueva" id="version-nueva" role="status" hidden></div>
     <section class="hero tarjeta" id="hoy" aria-label="Hoy"></section>
 
-    <div class="rejilla">
+    <section class="nada" id="nada" hidden>
+      <h2>Todo apagado</h2>
+      <p>No hay ninguna sección activa. Tus datos siguen guardados.</p>
+      <button class="boton boton-fuerte" id="nada-ajustes">Abrir Ajustes</button>
+    </section>
+
+    <div class="rejilla" id="rejilla">
       <section class="tarjeta t-calendario" id="calendario"></section>
       <section class="tarjeta t-vence" id="vence"></section>
 
@@ -54,7 +60,7 @@
       <section class="tarjeta t-nota" id="nota"></section>
     </div>
 
-    <footer class="pie">
+    <footer class="pie" id="pie">
       <span>Hecho con Claude Code · Tus datos se quedan en tu ordenador</span>
       <div class="pie-botones">
         <button class="enlace" id="abrir-ajustes">Ajustes</button>
@@ -76,9 +82,12 @@
     </form>
   </dialog>
 
-  <dialog class="modal" id="modal-ajustes" aria-labelledby="ajustes-titulo">
-    <form method="dialog" id="form-ajustes">
+  <dialog class="modal modal-ancho" id="modal-ajustes" aria-labelledby="ajustes-titulo">
+    <div class="modal-cabeza">
       <h3 id="ajustes-titulo">Ajustes</h3>
+      <button type="button" class="boton-icono" id="ajustes-cerrar" aria-label="Cerrar ajustes" autofocus></button>
+    </div>
+    <form method="dialog" id="form-ajustes">
       <label>Tu nombre<input name="nombre" required maxlength="40" autocomplete="off"></label>
       <label for="ajustes-ciudad">Tu ciudad, para el tiempo</label>
       <div class="ajustes-buscar">
@@ -87,12 +96,16 @@
       </div>
       <p class="ajustes-estado" id="ajustes-estado" role="status" aria-live="polite"></p>
       <div class="ajustes-ciudades" id="ajustes-ciudades"></div>
-      <p class="ajustes-nota">Se guarda solo en este navegador.</p>
-      <div class="modal-botones">
-        <button type="button" class="boton boton-suave" id="ajustes-cancelar">Cancelar</button>
+      <div class="modal-botones ajustes-guardar">
         <button type="submit" class="boton boton-fuerte">Guardar</button>
       </div>
     </form>
+    <section class="ajustes-secciones" id="ajustes-secciones" aria-labelledby="secciones-titulo">
+      <h4 id="secciones-titulo">Secciones</h4>
+      <p class="ajustes-nota">Elige qué quieres ver. El cambio es inmediato y, al apagar una sección, sus datos no se borran.</p>
+      <div class="interruptores" id="interruptores"></div>
+    </section>
+    <p class="ajustes-nota">Todo se guarda solo en este navegador.</p>
   </dialog>
 
   <dialog class="modal" id="modal-habito" aria-labelledby="habito-titulo">
