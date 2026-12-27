@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/estilos.css?v=2.5.1">
+  <link rel="stylesheet" href="css/estilos.css?v=2.5.2">
   <script>
     // El tema se pone antes de pintar, para que no parpadee
     try { const t = localStorage.getItem('panel2:tema'); if (t) document.documentElement.dataset.theme = JSON.parse(t); } catch (e) {}
@@ -74,9 +74,10 @@
     </div>
 
     <footer class="pie" id="pie">
-      <span>Hecho con Claude Code · Tus datos se quedan en tu ordenador</span>
+      <span>Hecho con Claude Code · Tus datos se quedan en tu dispositivo</span>
       <button class="boton boton-suave" id="abrir-personalizar"></button>
       <div class="pie-botones">
+        <a class="enlace" href="privacidad.html">Privacidad</a>
         <button class="enlace" id="abrir-ajustes">Ajustes</button>
         <button class="enlace" id="restablecer">Restablecer los datos de ejemplo</button>
       </div>
@@ -284,14 +285,14 @@
 
   <div class="aviso" id="aviso" role="status" aria-live="polite"></div>
 
-  <script src="js/version.js?v=2.5.1"></script>
-  <script src="js/datos.js?v=2.5.1"></script>
-  <script src="js/calendario.js?v=2.5.1"></script>
+  <script src="js/version.js?v=2.5.2"></script>
+  <script src="js/datos.js?v=2.5.2"></script>
+  <script src="js/calendario.js?v=2.5.2"></script>
   <!-- Tus datos: solo están en este ordenador (carpeta datos/, fuera de Git). Si faltan, se ven los de ejemplo. -->
-  <script src="datos/mis-datos.js?v=2.5.1"></script>
-  <script src="datos/mi-calendario.js?v=2.5.1"></script>
-  <script src="js/google.js?v=2.5.1"></script>
-  <script src="js/graficos.js?v=2.5.1"></script>
-  <script src="js/app.js?v=2.5.1"></script>
+  <script src="datos/mis-datos.js?v=2.5.2"></script>
+  <script src="datos/mi-calendario.js?v=2.5.2"></script>
+  <script src="js/google.js?v=2.5.2"></script>
+  <script src="js/graficos.js?v=2.5.2"></script>
+  <script src="js/app.js?v=2.5.2"></script>
 </body>
 </html>
