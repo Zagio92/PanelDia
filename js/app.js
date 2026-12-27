@@ -20,8 +20,12 @@
   const almacen = {
     leer(k, def) { try { const v = localStorage.getItem('panel2:' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } },
     guardar(k, v) { try { localStorage.setItem('panel2:' + k, JSON.stringify(v)); } catch (e) {} },
-    borrarTodo() { try { Object.keys(localStorage).filter((k) => k.startsWith('panel2:')).forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
+    // Borra lo marcado y apuntado. El nombre y la ciudad de Ajustes se conservan.
+    borrarTodo() { try { Object.keys(localStorage).filter((k) => k.startsWith('panel2:') && k !== 'panel2:ajustes').forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
   };
+
+  // Lo que pones en Ajustes manda sobre los datos de ejemplo y sobre datos/mis-datos.js
+  Object.assign(P.persona, almacen.leer('ajustes', {}));
 
   // ── Formatos en español ──────────────────────────────────────────────
   const nf0 = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0, useGrouping: 'always' });
@@ -87,6 +91,7 @@
     subida: '<path d="M7 17 17 7M9 7h8v8"/>',
     tema: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
     temaClaro: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.2M12 19.8V22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2 12h2.2M19.8 12H22M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>',
+    ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     google: '<rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M9 14.5h6M12 11.5v6"/>',
   };
   const ico = (n, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] || ''}</svg>`;
@@ -127,7 +132,7 @@
   async function cargarTiempo() {
     if (params.get('tiempo') === 'ejemplo') return TIEMPO_EJEMPLO;
     try {
-      const u = `https://api.open-meteo.com/v1/forecast?latitude=${P.persona.lat}&longitude=${P.persona.lon}&current=temperature_2m,weather_code&hourly=temperature_2m,weather_code,precipitation_probability&daily=temperature_2m_max,temperature_2m_min&timezone=Europe%2FMadrid&forecast_days=1`;
+      const u = `https://api.open-meteo.com/v1/forecast?latitude=${P.persona.lat}&longitude=${P.persona.lon}&current=temperature_2m,weather_code&hourly=temperature_2m,weather_code,precipitation_probability&daily=temperature_2m_max,temperature_2m_min&timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Madrid')}&forecast_days=1`;
       const ctl = new AbortController(); setTimeout(() => ctl.abort(), 3500);
       const r = await fetch(u, { signal: ctl.signal });
       const j = await r.json();
@@ -168,8 +173,11 @@
   }
 
   // ── Menú lateral ─────────────────────────────────────────────────────
-  $('#usuario-nombre').textContent = P.persona.nombre;
-  $('#avatar').textContent = P.persona.nombre.charAt(0).toUpperCase();
+  function pintarUsuario() {
+    $('#usuario-nombre').textContent = P.persona.nombre;
+    $('#avatar').textContent = P.persona.nombre.charAt(0).toUpperCase();
+  }
+  pintarUsuario();
   const SECCIONES = [
     ['hoy', 'Hoy', 'hoy'], ['calendario', 'Calendario', 'calendario'], ['vence', 'Lo que vence', 'vence'], ['dinero', 'Dinero', 'dinero'],
     ['habitos', 'Hábitos', 'habitos'], ['salud', 'Salud', 'salud'], ['objetivos', 'Objetivos', 'objetivos'], ['gente', 'Gente', 'gente'],
@@ -237,7 +245,7 @@
         </div>
         <div class="tiempo" title="${t.ejemplo ? 'Tiempo de ejemplo' : 'Tiempo de Open-Meteo'}">
           <div class="tiempo-ahora">${ico(iconoTiempo(t.actual.codigo), 'tiempo-ico')}<div><strong>${t.actual.temp}°</strong><span>${textoTiempo(t.actual.codigo)}</span></div></div>
-          <p class="tiempo-mm">${esc(P.persona.ciudad)} · máx ${t.max}° · mín ${t.min}°</p>
+          <p class="tiempo-mm">${t.ejemplo ? 'Tiempo de ejemplo' : esc(P.persona.ciudad)} · máx ${t.max}° · mín ${t.min}°</p>
           <div class="tiempo-horas">${t.horas.map((h) => `<div class="${h.lluvia >= 50 ? 'llueve' : ''}"><small>${h.h}:00</small>${ico(iconoTiempo(h.codigo))}<b>${h.temp}°</b><em>${h.lluvia} %</em></div>`).join('')}</div>
         </div>
       </div>
@@ -433,6 +441,80 @@
       m.close();
       pintarDinero(); pintarDatos();
       avisar(`Apuntado: ${eur(importe, true)}`);
+    });
+  }
+
+  // ── Ajustes: nombre y ciudad ─────────────────────────────────────────
+  // La ciudad se busca en Open-Meteo (el mismo servicio del tiempo) solo al pulsar «Buscar» o «Guardar».
+  async function buscarCiudades(texto) {
+    const ctl = new AbortController(); const reloj = setTimeout(() => ctl.abort(), 6000);
+    try {
+      const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(texto)}&count=30&language=es&format=json`, { credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return ((await r.json()).results || []).filter((c) => c.name && Number.isFinite(c.latitude) && Number.isFinite(c.longitude))
+        .sort((a, b) => (b.country_code === 'ES') - (a.country_code === 'ES')).slice(0, 6); // las de España, primero
+    } finally { clearTimeout(reloj); }
+  }
+  function prepararAjustes() {
+    const m = $('#modal-ajustes'), form = $('#form-ajustes'), campo = $('#ajustes-ciudad'), lista = $('#ajustes-ciudades'), estadoTxt = $('#ajustes-estado');
+    const actual = () => ({ ciudad: P.persona.ciudad, lat: P.persona.lat, lon: P.persona.lon });
+    let elegida = null; // { ciudad, lat, lon }
+    let turno = 0; // para ignorar respuestas de búsquedas anteriores
+    const limpiar = () => { turno++; lista.innerHTML = ''; estadoTxt.textContent = ''; };
+    const abrir = () => {
+      limpiar();
+      elegida = actual();
+      form.elements.nombre.value = P.persona.nombre;
+      campo.value = P.persona.ciudad;
+      m.showModal();
+    };
+    const buscar = async () => {
+      const texto = campo.value.trim();
+      limpiar();
+      if (texto.length < 2) { estadoTxt.textContent = 'Escribe el nombre de tu ciudad.'; return; }
+      const mio = turno;
+      estadoTxt.textContent = 'Buscando…';
+      try {
+        const ciudades = await buscarCiudades(texto);
+        if (mio !== turno) return;
+        estadoTxt.textContent = ciudades.length ? 'Elige tu ciudad:' : 'No la encuentro. Prueba a escribirla de otra forma.';
+        lista.innerHTML = ciudades.map((c, i) => `<button type="button" data-i="${i}" aria-pressed="false">${esc(c.name)}<small>${esc([...new Set([c.admin2, c.admin1, c.country])].filter(Boolean).join(', '))}</small></button>`).join('');
+        $$('button', lista).forEach((b) => b.addEventListener('click', () => {
+          const c = ciudades[b.dataset.i];
+          elegida = { ciudad: c.name, lat: c.latitude, lon: c.longitude };
+          campo.value = c.name;
+          estadoTxt.textContent = 'Elegida. Pulsa «Guardar».';
+          $$('button', lista).forEach((x) => x.setAttribute('aria-pressed', x === b));
+        }));
+      } catch (e) {
+        if (mio === turno) estadoTxt.textContent = 'No he podido buscar la ciudad. Comprueba la conexión y prueba otra vez.';
+      }
+    };
+    $$('[data-ajustes]').forEach((b) => { b.innerHTML = ico('ajustes'); b.addEventListener('click', abrir); });
+    $('#abrir-ajustes').addEventListener('click', abrir);
+    $('#ajustes-cancelar').addEventListener('click', () => m.close());
+    $('#ajustes-buscar').addEventListener('click', buscar);
+    m.addEventListener('close', limpiar);
+    campo.addEventListener('input', () => { elegida = null; limpiar(); });
+    campo.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); buscar(); } });
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const nombre = form.elements.nombre.value.trim();
+      if (!nombre) { estadoTxt.textContent = 'Escribe tu nombre.'; return; }
+      if (!elegida && campo.value.trim() === P.persona.ciudad) elegida = actual(); // la misma ciudad no hay que buscarla
+      if (!elegida) { buscar(); return; }
+      const nueva = elegida;
+      const otraCiudad = nueva.lat !== P.persona.lat || nueva.lon !== P.persona.lon;
+      Object.assign(P.persona, { nombre }, nueva);
+      almacen.guardar('ajustes', { nombre, ...nueva });
+      m.close();
+      pintarUsuario();
+      if (otraCiudad) TIEMPO = null;
+      pintarHoy(TIEMPO);
+      avisar('Ajustes guardados');
+      if (!otraCiudad) return;
+      const t = await cargarTiempo();
+      if (P.persona.lat === nueva.lat && P.persona.lon === nueva.lon) { TIEMPO = t; pintarHoy(t); }
     });
   }
 
@@ -673,6 +755,7 @@
   pintarTodo();
   prepararTema();
   prepararModal();
+  prepararAjustes();
   if (P.misDatos) $('#restablecer').textContent = 'Borrar lo que he marcado y apuntado';
   $('#restablecer').addEventListener('click', () => {
     if (P.misDatos && !confirm('Se borrará lo que has marcado, los gastos que has añadido y tu nota. No se puede deshacer. ¿Seguro?')) return;

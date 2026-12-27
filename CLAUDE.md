@@ -12,6 +12,7 @@ Para mí. No soy programador: explícame cada cambio en una frase y sin jerga.
 - `datos/mi-calendario.js`: mi agenda de verdad (ver «Actualiza el panel»).
 - `js/graficos.js`: los gráficos, dibujados a mano en SVG (sin librerías).
 - `js/app.js`: pinta cada tarjeta y responde a los clics. Lo que marco se guarda en el navegador (localStorage).
+- Ajustes (botón junto a mi nombre, o al pie en el móvil): mi nombre y mi ciudad. Se guardan en el navegador (`panel2:ajustes`) y mandan sobre los de `datos/mis-datos.js` y los de ejemplo.
 - `js/version.js`: el número de versión. El panel lo compara con el publicado en GitHub y avisa si hay uno mayor.
 - `css/estilos.css`: el diseño. Colores en variables al principio, con modo oscuro y claro.
 - `datos/`: lo privado. Además de esos dos archivos, los que te dejo para que los leas (movimientos del banco, exportación de salud, pólizas…). Está en `.gitignore`: no se sube a Git.
@@ -39,4 +40,4 @@ Cuando te lo diga, trae la última versión del programa desde GitHub (https://g
 - Compruébalo en el navegador (portátil y móvil) antes de decirme que está.
 - Nada de librerías ni servidores salvo que te lo pida.
 - Todo en español de España: fechas y euros en formato español (1.284 €, 13 de noviembre).
-- El panel no envía mis datos a ningún sitio. A internet solo salen tres consultas: la ciudad, para el tiempo (Open-Meteo, sin cuenta); los tipos de letra (Google Fonts); y el número de la última versión (GitHub).
+- El panel no envía mis datos a ningún sitio. A internet solo salen tres consultas: la ciudad, para buscarla y ver el tiempo (Open-Meteo, sin cuenta); los tipos de letra (Google Fonts); y el número de la última versión (GitHub).

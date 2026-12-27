@@ -9,6 +9,7 @@ Doble clic en `index.html`. No hay que instalar nada.
 - Marcar los hábitos de hoy, tachar lo que vence y apuntar con quién has hablado.
 - Añadir un gasto con **+ Gasto**.
 - Ver el calendario por semana o por mes.
+- Poner tu nombre y tu ciudad en **Ajustes** (junto a tu nombre; en el móvil, abajo del todo).
 - Cambiar entre modo oscuro y claro (botón junto a tu nombre).
 
 Todo se guarda en tu navegador. **Restablecer los datos de ejemplo** (abajo del todo) lo deja como al principio.

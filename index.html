@@ -26,6 +26,7 @@
       <div class="usuario">
         <span class="avatar" id="avatar">V</span>
         <div class="usuario-texto"><strong id="usuario-nombre">Víctor</strong><small>Mi panel</small></div>
+        <button class="boton-icono" data-ajustes title="Ajustes" aria-label="Ajustes"></button>
         <button class="boton-icono" id="boton-tema" title="Cambiar entre modo claro y oscuro" aria-label="Cambiar entre modo claro y oscuro"></button>
       </div>
     </div>
@@ -55,7 +56,10 @@
 
     <footer class="pie">
       <span>Hecho con Claude Code · Tus datos se quedan en tu ordenador</span>
-      <button class="enlace" id="restablecer">Restablecer los datos de ejemplo</button>
+      <div class="pie-botones">
+        <button class="enlace" id="abrir-ajustes">Ajustes</button>
+        <button class="enlace" id="restablecer">Restablecer los datos de ejemplo</button>
+      </div>
     </footer>
   </main>
 
@@ -67,6 +71,25 @@
       <label>Categoría<select name="categoria" id="gasto-categoria"></select></label>
       <div class="modal-botones">
         <button type="button" class="boton boton-suave" id="gasto-cancelar">Cancelar</button>
+        <button type="submit" class="boton boton-fuerte">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal" id="modal-ajustes" aria-labelledby="ajustes-titulo">
+    <form method="dialog" id="form-ajustes">
+      <h3 id="ajustes-titulo">Ajustes</h3>
+      <label>Tu nombre<input name="nombre" required maxlength="40" autocomplete="off"></label>
+      <label for="ajustes-ciudad">Tu ciudad, para el tiempo</label>
+      <div class="ajustes-buscar">
+        <input name="ciudad" id="ajustes-ciudad" required maxlength="80" autocomplete="off">
+        <button type="button" class="boton boton-suave" id="ajustes-buscar">Buscar</button>
+      </div>
+      <p class="ajustes-estado" id="ajustes-estado" role="status" aria-live="polite"></p>
+      <div class="ajustes-ciudades" id="ajustes-ciudades"></div>
+      <p class="ajustes-nota">Se guarda solo en este navegador.</p>
+      <div class="modal-botones">
+        <button type="button" class="boton boton-suave" id="ajustes-cancelar">Cancelar</button>
         <button type="submit" class="boton boton-fuerte">Guardar</button>
       </div>
     </form>
