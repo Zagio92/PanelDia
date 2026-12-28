@@ -22,14 +22,21 @@
     guardar(k, v) { try { localStorage.setItem('panel2:' + k, JSON.stringify(v)); } catch (e) {} },
     borrar(k) { try { localStorage.removeItem('panel2:' + k); } catch (e) {} },
     // Borra lo marcado y apuntado. Los ajustes y la personalización se conservan.
-    borrarTodo() { const conservar = ['ajustes', 'secciones', 'nombres', 'orden', 'sinEjemplos', 'tema', 'google', 'tiposVence'].map((k) => 'panel2:' + k); try { Object.keys(localStorage).filter((k) => k.startsWith('panel2:') && !conservar.includes(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
+    borrarTodo() { const conservar = ['ajustes', 'secciones', 'nombres', 'orden', 'sinEjemplos', 'tema', 'google', 'calElegidos', 'tiposVence'].map((k) => 'panel2:' + k); try { Object.keys(localStorage).filter((k) => k.startsWith('panel2:') && !conservar.includes(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
   };
 
   // La agenda leída de Google Calendar en este navegador sustituye a la de ejemplo y a datos/mi-calendario.js
   const esAgenda = (g) => !!g && Array.isArray(g.calendarios) && Array.isArray(g.eventos);
   const CAL_DE_PARTIDA = P.calendario;
   const deGoogle = almacen.leer('google', null);
-  if (esAgenda(deGoogle)) P.calendario = deGoogle;
+  // Qué calendarios de Google se ven: { resumen: true o false }, solo los que se han tocado en Ajustes
+  const calElegidos = () => { const v = almacen.leer('calElegidos', {}); return v && typeof v === 'object' ? v : {}; };
+  // Quita de una agenda los calendarios apagados, con sus eventos
+  const soloElegidos = (agenda) => {
+    const si = calElegidos(), fuera = (Array.isArray(agenda.disponibles) ? agenda.disponibles : []).filter((c) => si[c.clave] === false).map((c) => c.id);
+    return { ...agenda, calendarios: agenda.calendarios.filter((c) => !fuera.includes(c.id)), eventos: agenda.eventos.filter((e) => !fuera.includes(e.calendario)) };
+  };
+  if (esAgenda(deGoogle)) P.calendario = soloElegidos(deGoogle);
 
   // «Eliminar los datos de ejemplo» (Ajustes): vacía solo las partes que siguen siendo las de ejemplo.
   // Lo tuyo no cambia: ni datos/, ni lo que has añadido o editado en el panel.
@@ -814,7 +821,10 @@
         <button role="tab" data-vista="mes" aria-selected="${vista === 'mes'}">Mes</button>
       </div></div>`;
     el.innerHTML = cabecera('calendario', 'Calendario', extra) + navegacion() + (vista === 'semana' ? vistaSemana() : vistaMes()) +
-      `<div class="leyenda">${CAL.calendarios.map((c) => `<span><i style="background:${colorVar(c.color)}"></i>${esc(c.nombre)}</span>`).join('')}</div>`;
+      `<div class="leyenda">${CAL.calendarios.map((c) => `<span><i style="background:${colorVar(c.color)}"></i>${esc(c.nombre)}</span>`).join('')}${conGoogle() ? '<button type="button" class="enlace" data-elegir>Elegir calendarios</button>' : ''}</div>`;
+    const elegir = $('[data-elegir]', el); if (elegir) elegir.addEventListener('click', () => abrirGoogle());
+    $$('[data-dia]', el).forEach((b) => b.addEventListener('click', () => abrirDia(b.dataset.dia)));
+    if (diaAbierto) pintarDia();
     const g = $('[data-google]', el); if (g) g.addEventListener('click', () => (conGoogle() ? leerGoogle() : abrirGoogle()));
     $$('.segmento button', el).forEach((b) => b.addEventListener('click', () => {
       estado.vistaCal = b.dataset.vista; almacen.guardar('vistaCal', estado.vistaCal); salto = 0; pintarCalendario();
@@ -845,6 +855,26 @@
     return `<div class="semana">${cols.join('')}</div>`;
   }
 
+  // Un día del mes: se abre con todos sus eventos
+  let diaAbierto = null;
+  function pintarDia() {
+    const d = desdeIso(diaAbierto), evs = eventosDe(d).sort((a, b) => !!b.todoElDia - !!a.todoElDia || a.ini - b.ini);
+    $('#dia-titulo').textContent = `${cap(DIAS[d.getDay()])}, ${d.getDate()} de ${MESES[d.getMonth()]}`;
+    $('#dia-cuerpo').innerHTML = !evs.length ? '<p class="dia-nada">No hay nada en la agenda este día.</p>' : `<ul class="dia-lista">${evs.map((e) => {
+      const cal = CAL.calendarios.find((c) => c.id === e.calendario), cumple = e.calendario === 'cumples';
+      return `<li style="--c:${cumple && !cal ? 'var(--rosa)' : colorCal(e.calendario)}"><small>${e.todoElDia ? 'Todo el día' : hm(e.ini) + (e.fin && e.fin > e.ini ? ' – ' + hm(e.fin) : '')}</small>
+        <b>${cumple ? ico('regalo') : ''}${esc(e.titulo)}</b><span>${[e.lugar, cal ? cal.nombre : cumple ? 'Cumpleaños' : ''].filter(Boolean).map(esc).join(' · ')}</span></li>`;
+    }).join('')}</ul>`;
+  }
+  function abrirDia(fecha) { diaAbierto = fecha; pintarDia(); $('#modal-dia').showModal(); }
+  function prepararDia() {
+    const m = $('#modal-dia');
+    $('#dia-cerrar').innerHTML = ico('cerrar');
+    $('#dia-cerrar').addEventListener('click', () => m.close());
+    m.addEventListener('click', (ev) => { if (ev.target === m) m.close(); });
+    m.addEventListener('close', () => { diaAbierto = null; });
+  }
+
   function vistaMes() {
     const primero = periodo(salto).a;
     const inicio = masDias(primero, -((primero.getDay() + 6) % 7));
@@ -855,11 +885,11 @@
       const evs = eventosDe(d);
       const fuera = d.getMonth() !== primero.getMonth();
       const cumple = evs.find((e) => e.calendario === 'cumples');
-      celdas.push(`<div class="mes-dia ${fuera ? 'fuera' : ''} ${iso(d) === iso(HOY) ? 'hoy' : ''} ${d < HOY ? 'pasado' : ''}">
+      celdas.push(`<button type="button" data-dia="${iso(d)}" aria-label="${d.getDate()} de ${MESES[d.getMonth()]}, ${evs.length ? evs.length + (evs.length === 1 ? ' evento' : ' eventos') : 'sin eventos'}" class="mes-dia ${fuera ? 'fuera' : ''} ${iso(d) === iso(HOY) ? 'hoy' : ''} ${d < HOY ? 'pasado' : ''}">
         <strong>${d.getDate()}</strong>
         ${cumple ? `<span class="mes-cumple">${ico('regalo')}${esc(nombreCumple(cumple.titulo))}</span>` : ''}
         <span class="mes-puntos">${evs.filter((e) => e.calendario !== 'cumples').slice(0, 5).map((e) => `<i style="background:${colorCal(e.calendario)}"></i>`).join('')}</span>
-      </div>`);
+      </button>`);
     }
     return `<div class="mes">
       <div class="mes-cab">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => `<span>${d}</span>`).join('')}</div>
@@ -1155,7 +1185,7 @@
   const COPIA = {
     ajustes: (v) => esObjeto(v) && typeof v.nombre === 'string' && typeof v.ciudad === 'string', secciones: esObjeto,
     nombres: (v) => esObjeto(v) && deTextos(Object.values(v)), orden: deTextos, sinEjemplos: (v) => typeof v === 'boolean',
-    tema: (v) => ['dark', 'light'].includes(v), vistaCal: (v) => ['semana', 'mes'].includes(v), nota: (v) => typeof v === 'string',
+    calElegidos: (v) => esObjeto(v) && Object.values(v).every((x) => typeof x === 'boolean'), tema: (v) => ['dark', 'light'].includes(v), vistaCal: (v) => ['semana', 'mes'].includes(v), nota: (v) => typeof v === 'string',
     gastos: (v) => Array.isArray(v) && v.every((g) => esObjeto(g) && typeof g.importe === 'number' && typeof g.fecha === 'string'),
     vence: esObjeto, habitos: (v) => esObjeto(v) && Object.values(v).every(esObjeto),
     tiposVence: esLista('nombre'), venceLista: esLista('que', 'fecha'), habitosLista: esLista('nombre'), personas: esLista('nombre'),
@@ -1254,35 +1284,57 @@
     b.disabled = googleOcupado || !puede;
     $('#google-quitar').hidden = !si;
     $('#google-quitar').disabled = googleOcupado;
+    pintarElegirCalendarios();
+  }
+  function pintarElegirCalendarios() {
+    const lista = conGoogle() && Array.isArray(CAL.disponibles) ? CAL.disponibles : [], si = calElegidos(), caja = $('#google-lista');
+    $('#google-calendarios').hidden = !conGoogle();
+    $('#google-lista-nota').textContent = lista.length ? 'Los que apagues dejan de leerse y sus eventos se borran de este dispositivo. En tu Google Calendar no cambia nada.' : 'Pulsa «Actualizar» una vez y aquí podrás elegirlos.';
+    const foco = caja.contains(document.activeElement) ? document.activeElement.dataset.calendario : null;
+    caja.innerHTML = lista.map((c) => `<label class="interruptor"><span><i style="background:${colorVar(c.color)}"></i>${esc(c.nombre)}</span><input type="checkbox" role="switch" data-calendario="${esc(c.clave)}" ${(typeof si[c.clave] === 'boolean' ? si[c.clave] : c.enGoogle) ? 'checked' : ''} ${googleOcupado ? 'aria-disabled="true"' : ''}></label>`).join('');
+    if (foco) { const b = $$('input', caja).find((x) => x.dataset.calendario === foco); if (b) b.focus({ preventScroll: true }); }
+  }
+  async function cambiarCalendario(clave, ver) {
+    if (googleOcupado) { pintarElegirCalendarios(); return; } // se está leyendo: el interruptor vuelve a como estaba
+    const guardar = (v) => almacen.guardar('calElegidos', { ...calElegidos(), [clave]: v });
+    const { nombre } = CAL.disponibles.find((c) => c.clave === clave);
+    guardar(ver);
+    if (!ver) {
+      const agenda = soloElegidos(CAL);
+      almacen.guardar('google', agenda); ponerAgenda(agenda); pintarGoogle();
+      avisar(`«${nombre}» ya no se lee`);
+    } else if (!await leerGoogle()) { guardar(false); pintarElegirCalendarios(); }
   }
   function ponerAgenda(agenda) {
     CAL = agenda;
     montarEventos();
     pintarLateral(); pintarHoy(TIEMPO); pintarCalendario(); pintarSalud(); pintarGente(); pintarDatos(); contarNumeros();
   }
-  // Con «callado» solo se actualiza si el permiso sigue vigente, y no se avisa de los fallos
+  // Devuelve si se ha leído. Con «callado» solo se actualiza si el permiso sigue vigente, y no se avisa de los fallos
   async function leerGoogle(callado = false) {
     const G2 = window.GOOGLE_CAL;
     if (googleOcupado || callado && !G2.vigente()) return;
-    let mensaje = '';
+    let mensaje = '', bien = false;
     googleOcupado = true; pintarGoogle(); if (!callado) pintarCalendario();
     try {
       if (!G2.vigente()) { await G2.preparar(); await G2.pedirPermiso(conGoogle() ? CAL.cuenta : ''); }
       // De tres meses atrás a seis por delante, con las semanas de los bordes completas
       const desde = new Date(HOY.getFullYear(), HOY.getMonth() - 3, 1), hasta = new Date(HOY.getFullYear(), HOY.getMonth() + 7, 0);
-      const { fallidos, ...agenda } = await G2.leer(masDias(desde, -6), masDias(hasta, 7));
+      const { fallidos, ...agenda } = await G2.leer(masDias(desde, -6), masDias(hasta, 7), calElegidos());
       Object.assign(agenda, { desde: iso(desde), hasta: iso(hasta) });
       almacen.guardar('google', agenda);
-      googleOcupado = false; ponerAgenda(agenda);
+      googleOcupado = false; bien = true; ponerAgenda(agenda);
       if (!callado) avisar(fallidos ? 'Agenda actualizada, salvo algún calendario' : 'Agenda actualizada');
     } catch (e) {
       if (!callado) { mensaje = FALLOS_GOOGLE[e.motivo] || FALLOS_GOOGLE.google; if (!$('#modal-ajustes').open) avisar(mensaje, 6000); }
     }
     googleOcupado = false; pintarGoogle(mensaje); pintarCalendario();
+    return bien;
   }
   function prepararGoogle() {
     const G2 = window.GOOGLE_CAL;
     $('#google-boton').addEventListener('click', () => leerGoogle());
+    $('#google-lista').addEventListener('change', (ev) => cambiarCalendario(ev.target.dataset.calendario, ev.target.checked));
     $('#google-quitar').addEventListener('click', async () => {
       if (!await confirmar('¿Desconectar Google Calendar?', 'La agenda leída se borrará de este navegador. En tu Google Calendar no cambia nada.', 'Desconectar')) return;
       G2.olvidar(); almacen.borrar('google'); ponerAgenda(CAL_DE_PARTIDA); pintarGoogle();
@@ -1992,6 +2044,7 @@
   prepararVence();
   prepararGaraje();
   prepararObjetivo();
+  prepararDia();
   // Las tarjetas se recolocan cuando cambia lo que ocupa alguna, o la pantalla
   const medidor = new ResizeObserver(() => { colocar(); verSiHayMas(); });
   [$('#rejilla'), $('#menu'), ...$$('#rejilla > .tarjeta')].forEach((x) => medidor.observe(x));

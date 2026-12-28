@@ -100,15 +100,33 @@ window.GOOGLE_CAL = (function () {
     return trozos;
   }
 
-  // Lee los calendarios que tienes visibles en Google Calendar, entre dos fechas, y los cumpleaños de un año
-  async function leer(desde, hasta) {
-    const lista = (await pedir('users/me/calendarList', { maxResults: 250, fields: 'nextPageToken,items(id,summary,summaryOverride,backgroundColor,primary,selected,hidden)' }))
-      .filter((c) => c.primary || (c.selected && !c.hidden)).sort((a, b) => (b.primary ? 1 : 0) - (a.primary ? 1 : 0));
-    const principal = lista.find((c) => c.primary);
-    const calendarios = lista.map((c, i) => {
+  // El identificador de un calendario suele ser un correo: para recordar cuáles se ven se guarda solo este resumen, que no lo enseña
+  function resumen(id) {
+    let a = 0xdeadbeef, b = 0x41c6ce57;
+    for (const l of id) { const c = l.codePointAt(0); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return 'c' + (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  }
+
+  // Lee los calendarios elegidos, entre dos fechas, y los cumpleaños de un año. De los demás solo se sabe el nombre: sus eventos no se piden.
+  // «elegidos» es { resumen: true o false }. Lo que no se ha tocado sigue a Google: se ven los que allí están marcados.
+  async function leer(desde, hasta, elegidos = {}) {
+    const seVe = (clave, enGoogle) => (typeof elegidos[clave] === 'boolean' ? elegidos[clave] : enGoogle);
+    const todos = (await pedir('users/me/calendarList', { maxResults: 250, fields: 'nextPageToken,items(id,summary,summaryOverride,backgroundColor,primary,selected,hidden)' }))
+      .filter((c) => c.primary || !c.hidden).sort((a, b) => (b.primary ? 1 : 0) - (a.primary ? 1 : 0));
+    const principal = todos.find((c) => c.primary);
+    let haySalud = false;
+    const disponibles = todos.map((c) => {
       const nombre = c.summaryOverride || c.summary || 'Calendario';
-      return { id: /^salud$/i.test(nombre.trim()) ? 'salud' : 'g' + i, nombre: c.primary && nombre.includes('@') ? 'Principal' : nombre, color: /^#[0-9a-f]{6}$/i.test(c.backgroundColor || '') ? c.backgroundColor : 'azul' };
+      const clave = resumen(c.id), salud = !haySalud && /^salud$/i.test(nombre.trim());
+      if (salud) haySalud = true;
+      return { clave, enGoogle: !!(c.primary || c.selected), id: salud ? 'salud' : clave, nombre: c.primary && nombre.includes('@') ? 'Principal' : nombre, color: /^#[0-9a-f]{6}$/i.test(c.backgroundColor || '') ? c.backgroundColor : 'azul' };
     });
+    const lista = todos.filter((c, i) => seVe(disponibles[i].clave, disponibles[i].enGoogle));
+    const calendarios = disponibles.filter((c) => seVe(c.clave, c.enGoogle)).map(({ id, nombre, color }) => ({ id, nombre, color }));
+    // Los cumpleaños de Google no son un calendario de la lista, pero se eligen igual
+    if (principal) disponibles.push({ clave: 'cumples', enGoogle: true, id: 'cumples', nombre: disponibles.some((c) => /^cumpleaños$/i.test(c.nombre.trim())) ? 'Cumpleaños de contactos' : 'Cumpleaños', color: 'rosa' });
     const campos = 'nextPageToken,items(status,summary,location,start,end,eventType,birthdayProperties(type),attendees(self,responseStatus))';
     const hoy = new Date(), unAnio = new Date(hoy.getFullYear() + 1, hoy.getMonth(), hoy.getDate() + 1);
     const ruta = (c) => 'calendars/' + encodeURIComponent(c.id) + '/events';
@@ -119,12 +137,12 @@ window.GOOGLE_CAL = (function () {
         .then((evs) => evs.filter((e) => !esCumple(e)).flatMap((e) => traducir(e, calendarios[i].id, desde, hasta)))
         // Si falla un calendario suelto, se enseñan los demás
         .catch((e) => { if (c.primary || e.motivo !== 'google' && e.motivo !== 'sin-acceso') throw e; fallidos++; return []; })),
-      principal ? pedir(ruta(principal), { singleEvents: true, orderBy: 'startTime', maxResults: 2500, eventTypes: 'birthday', timeMin: desde.toISOString(), timeMax: unAnio.toISOString(), fields: campos })
+      principal && seVe('cumples', true) ? pedir(ruta(principal), { singleEvents: true, orderBy: 'startTime', maxResults: 2500, eventTypes: 'birthday', timeMin: desde.toISOString(), timeMax: unAnio.toISOString(), fields: campos })
         .then((evs) => evs.filter(esCumple).flatMap((e) => traducir(e, 'cumples', desde, unAnio))) : [],
     ]);
     const eventos = partes.flat();
-    if (eventos.some((e) => e.calendario === 'cumples')) calendarios.push({ id: 'cumples', nombre: 'Cumpleaños', color: 'rosa' });
-    return { fuente: 'google', actualizado: local(new Date()), cuenta: principal ? principal.id : '', calendarios, eventos, fallidos };
+    if (eventos.some((e) => e.calendario === 'cumples')) calendarios.push({ id: 'cumples', nombre: disponibles.find((c) => c.id === 'cumples').nombre, color: 'rosa' });
+    return { fuente: 'google', actualizado: local(new Date()), cuenta: principal ? principal.id : '', calendarios, disponibles, eventos, fallidos };
   }
 
   // Retira el permiso en Google (si aún está vigente) y lo olvida
