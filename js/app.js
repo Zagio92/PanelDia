@@ -660,10 +660,10 @@
   // Lo que ocupa algún rato de hoy, también si empezó ayer (un turno de noche)
   const ocupanHoy = () => eventos.filter((e) => !e.todoElDia && e.fin && e.fin > HOY && e.ini < masDias(HOY, 1));
 
-  // Huecos libres de más de 45 min entre las 8:00 y las 22:00
+  // Huecos libres de más de 45 min entre las 8:00 y el final del día
   function libresHoy() {
     const ini = new Date(HOY); ini.setHours(8, 0, 0, 0);
-    const fin = new Date(HOY); fin.setHours(22, 0, 0, 0);
+    const fin = masDias(HOY, 1);
     const huecos = [];
     let t = ini;
     ocupanHoy().forEach((e) => {
@@ -674,21 +674,23 @@
     return huecos.map((h) => ({ ...h, min: (h.b - h.a) / 6e4 })).filter((h) => h.min >= 45);
   }
 
-  // «Tiempo libre: de 15:00 a 22:00 (7 h).» Solo cuenta lo que queda de día.
+  // «Tiempo libre: de 15:00 a 23:59 (9 h).» Solo cuenta lo que queda de día.
   function textoLibre(libre) {
     const quedan = libre.map((h) => (h.a < AHORA ? { a: null, b: h.b, min: Math.ceil((h.b - AHORA) / 6e4) } : h)).filter((h) => h.min >= 15);
-    if (!quedan.length) return AHORA.getHours() < 22 ? ' Sin huecos libres hasta las 22:00.' : '';
-    const ratos = quedan.slice(0, 3).map((h) => `<b>${h.a ? `de ${hm(h.a)} a ${hm(h.b)}` : `desde ahora hasta las ${hm(h.b)}`}</b>`);
+    if (!quedan.length) return AHORA.getHours() < 23 ? ' Sin huecos libres en lo que queda de día.' : '';
+    const hasta = (d) => (d > HOY && iso(d) !== iso(HOY) ? '23:59' : hm(d)); // la medianoche se dice 23:59
+    const ratos = quedan.slice(0, 3).map((h) => `<b>${h.a ? `de ${hm(h.a)} a ${hasta(h.b)}` : `desde ahora hasta las ${hasta(h.b)}`}</b>`);
     if (quedan.length > 3) ratos.push(quedan.length === 4 ? 'un hueco más' : `${quedan.length - 3} huecos más`);
     const ultimo = ratos.pop();
     return ` Tiempo libre: ${ratos.length ? `${ratos.join(', ')} y ` : ''}${ultimo} (${duracion(quedan.reduce((s, h) => s + h.min, 0))}${quedan.length > 1 ? ' en total' : ''}).`;
   }
 
   function lineaDelDia(libre) {
-    const H0 = 7, H1 = 23;
+    const H0 = 7, H1 = 24;
     const x = (d) => (((d - HOY) / 36e5 - H0) / (H1 - H0)) * 100, dentro = (d) => Math.min(100, Math.max(0, x(d)));
     const marcas = [];
-    for (let h = H0; h <= H1; h += 2) marcas.push(`<span class="ld-marca" style="left:${((h - H0) / (H1 - H0)) * 100}%">${h}:00</span>`);
+    for (let h = H0; h <= 21; h += 2) marcas.push(`<span class="ld-marca" style="left:${((h - H0) / (H1 - H0)) * 100}%">${h}:00</span>`);
+    marcas.push('<span class="ld-marca" style="left:100%">23:59</span>');
     const bloques = ocupanHoy().filter((e) => dentro(e.fin) > dentro(e.ini)).map((e, i) => {
       const pasado = e.fin <= AHORA, ahora = e.ini <= AHORA && e.fin > AHORA;
       return `<div class="ld-ev ${pasado ? 'pasado' : ''} ${ahora ? 'ahora' : ''}" style="left:${dentro(e.ini)}%;width:${dentro(e.fin) - dentro(e.ini)}%;--c:${colorCal(e.calendario)};--i:${i}">
@@ -698,7 +700,7 @@
       `<div class="ld-libre" style="left:${x(h.a)}%;width:${x(h.b) - x(h.a)}%"><span>Libre · ${duracion(h.min)}</span></div>`).join('');
     const pAhora = x(AHORA);
     const ahora = pAhora >= 0 && pAhora <= 100 ? `<div class="ld-ahora" style="left:${pAhora}%"><span>${hm(AHORA)}</span></div>` : '';
-    return `<div class="linea-dia" aria-label="Tu día de 7:00 a 23:00">
+    return `<div class="linea-dia" aria-label="Tu día de 7:00 a 23:59">
       <div class="ld-pista">${huecos}${bloques}${ahora}</div>
       <div class="ld-marcas">${marcas.join('')}</div>
     </div>`;
