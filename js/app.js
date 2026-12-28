@@ -423,7 +423,7 @@
   const seccionesActivas = () => seccionesOrdenadas().filter(([id]) => activa(id));
 
   // Ancho de cada tarjeta para que no queden huecos. En PC, 12 columnas; en tablet, 2.
-  const ANCHO = { hoy: 12, calendario: 12, vence: 4, dinero: 8, habitos: 7, salud: 5, garaje: 12, suscripciones: 4, objetivos: 4, gente: 4, ahorro: 4, datos: 5, nota: 3 };
+  const ANCHO = { hoy: 12, calendario: 12, vence: 4, dinero: 8, habitos: 8, salud: 4, garaje: 4, suscripciones: 4, objetivos: 4, gente: 4, ahorro: 4, datos: 4, nota: 4 };
   function repartir(ids, buscar) {
     const filas = [];
     ids.forEach((id) => {
@@ -446,13 +446,80 @@
       if (pareja) buscar(ids[++i]).style.setProperty('--tab', 1);
     }
   }
+  // Coloca las tarjetas como piezas: cada una mide lo que ocupa su contenido y la siguiente sube al sitio más alto que quede libre.
+  // Así una lista larga no deja un hueco en la de al lado. En PC, 3 columnas; en tablet, 2; en el móvil van seguidas y no hace falta.
+  function colocar() {
+    const caja = $('#rejilla');
+    if (caja.hidden || matchMedia('(max-width: 760px)').matches) return;
+    const columnas = matchMedia('(max-width: 1320px)').matches ? 2 : 3, hueco = columnas === 2 ? 16 : 20;
+    const ids = seccionesActivas().map(([id]) => id), piezas = ids.map((id) => ({ el: document.getElementById(id), ancho: Math.min(columnas, ANCHO[id] / 4), id }));
+    // Tandas entre tarjetas de lado a lado. Si una tanda no llena la fila, se ensancha.
+    const tandas = [];
+    piezas.forEach((p) => { const t = tandas[tandas.length - 1]; if (p.ancho === columnas || !t || t[0].ancho === columnas) tandas.push([p]); else t.push(p); });
+    tandas.forEach((t) => { for (let falta = columnas - t.reduce((s, p) => s + p.ancho, 0), i = 0; falta > 0; falta--, i++) t[i % t.length].ancho++; });
+    const poner = (el, k, v) => { if (el.style.getPropertyValue(k) !== v) el.style.setProperty(k, v); };
+    piezas.forEach((p) => { poner(p.el, '--ancho', String(p.ancho / columnas)); p.el.style.removeProperty('--alto'); });
+    piezas.forEach((p) => { p.alto = p.el.offsetHeight; }); // todas a la vez, con su ancho ya puesto
+    let suelo = 0;
+    tandas.forEach((t) => {
+      const alturas = Array(columnas).fill(suelo), ultima = [];
+      t.forEach((p) => {
+        let mejor = null;
+        for (let c = 0; c + p.ancho <= columnas; c++) { const y = Math.max(...alturas.slice(c, c + p.ancho)); if (!mejor || y < mejor.y - 1) mejor = { c, y }; }
+        poner(p.el, '--col', String(mejor.c / columnas)); poner(p.el, '--y', `${mejor.y}px`);
+        for (let c = mejor.c; c < mejor.c + p.ancho; c++) { alturas[c] = mejor.y + p.alto + hueco; ultima[c] = p; }
+      });
+      suelo = Math.max(...alturas);
+      // La última de cada columna baja hasta el final si le falta poco, o si es la de notas, donde ese sitio se aprovecha
+      new Set(ultima).forEach((p) => {
+        if (!p) return;
+        const falta = suelo - Math.max(...alturas.filter((_, c) => ultima[c] === p));
+        if (falta > 0 && (falta <= 40 || p.id === 'nota')) poner(p.el, '--alto', `${p.alto + falta}px`);
+      });
+    });
+    poner(caja, '--total', `${suelo - hueco}px`);
+  }
+  // El menú lateral junta las secciones parecidas para que quepa entero. Un grupo con una sola sección encendida se ve como esa sección.
+  const GRUPOS = [
+    { id: 'economia', nombre: 'Economía', icono: 'dinero', de: ['dinero', 'suscripciones', 'ahorro'] },
+    { id: 'bienestar', nombre: 'Bienestar', icono: 'salud', de: ['habitos', 'salud'] },
+    { id: 'apuntes', nombre: 'Notas y datos', icono: 'nota', de: ['nota', 'datos'] },
+  ];
+  let grupoAbierto = null;
+  function pintarLateralMenu(activas, enlace) {
+    const vistos = new Set();
+    $('#menu').innerHTML = activas.map((s) => {
+      const g = GRUPOS.find((x) => x.de.includes(s[0])), suyas = g ? activas.filter(([id]) => g.de.includes(id)) : [];
+      if (suyas.length < 2) return enlace(s);
+      if (vistos.has(g.id)) return '';
+      vistos.add(g.id);
+      const abierto = grupoAbierto === g.id;
+      return `<div class="menu-grupo"><button type="button" class="menu-boton" data-grupo="${g.id}" aria-expanded="${abierto}">${ico(g.icono)}<span>${g.nombre}</span>${ico('siguiente', 'menu-flecha')}</button>
+        <div class="menu-sub" ${abierto ? '' : 'hidden'}>${suyas.map(enlace).join('')}</div></div>`;
+    }).join('');
+    $$('#menu [data-grupo]').forEach((b) => b.addEventListener('click', () => abrirGrupo(grupoAbierto === b.dataset.grupo ? null : b.dataset.grupo)));
+  }
+  function abrirGrupo(id) {
+    grupoAbierto = id;
+    $$('#menu [data-grupo]').forEach((b) => { const si = b.dataset.grupo === id; b.setAttribute('aria-expanded', si); b.nextElementSibling.hidden = !si; });
+    verSiHayMas();
+  }
+  // Si aun así no cabe, el borde del menú se difumina para que se note que sigue
+  function verSiHayMas() {
+    const m = $('#menu');
+    m.classList.toggle('hay-mas', m.scrollHeight - m.clientHeight - m.scrollTop > 4);
+  }
   let seccionAbierta = 'hoy'; // la que se está viendo
   let vigia = null;
+  // La que se elige en el menú sigue marcada hasta que se mueve la página a mano (al lado puede haber otra igual de a la vista)
+  let elegida = false;
+  ['wheel', 'touchmove', 'pointerdown', 'keydown'].forEach((e) => addEventListener(e, () => { elegida = false; }, { passive: true }));
   function marcarAbierta(id) {
     seccionAbierta = id;
     const enBarra = $(`#barra-movil [data-seccion="${id}"]`);
     $$('#barra-movil button').forEach((b) => b.classList.toggle('activo', !enBarra && activa(id)));
     $$('[data-seccion]').forEach((a) => a.classList.toggle('activo', a.dataset.seccion === id));
+    $$('#menu [data-grupo]').forEach((b) => b.classList.toggle('activo', GRUPOS.find((g) => g.id === b.dataset.grupo).de.includes(id)));
   }
   function irA(id) {
     if (!$('#personalizar').hidden) personalizar(false);
@@ -460,32 +527,34 @@
     if (!s) return;
     history.replaceState(null, '', '#' + id);
     s.scrollIntoView({ block: 'start' });
+    elegida = true;
     marcarAbierta(id);
   }
   function pintarMenu() {
     const activas = seccionesActivas();
-    $('#menu').innerHTML = activas.map(([id, txt, ic]) => `<a href="#${id}" data-seccion="${id}">${ico(ic)}<span>${esc(txt)}</span></a>`).join('');
     // Barra de abajo en el móvil: las cuatro primeras y «Más», con todas
     const enlace = ([id, txt, ic]) => `<a href="#${id}" data-seccion="${id}">${ico(ic)}<span>${esc(txt)}</span></a>`;
+    pintarLateralMenu(activas, enlace);
     $('#barra-movil').innerHTML = activas.slice(0, 4).map(enlace).join('') + `<button type="button" id="abrir-menu">${ico('menu')}<span>Más</span></button>`;
     $('#menu-hoja').innerHTML = activas.map(enlace).join('');
     $('#abrir-menu').addEventListener('click', () => $('#modal-menu').showModal());
     // Resalta la sección que estás viendo
     if (vigia) vigia.disconnect();
-    vigia = new IntersectionObserver((ents) => { ents.forEach((en) => { if (en.isIntersecting) marcarAbierta(en.target.id); }); }, { rootMargin: '-35% 0px -60% 0px' });
+    vigia = new IntersectionObserver((ents) => { ents.forEach((en) => { if (en.isIntersecting && !elegida) marcarAbierta(en.target.id); }); }, { rootMargin: '-35% 0px -60% 0px' });
     activas.forEach(([id]) => vigia.observe(document.getElementById(id)));
     marcarAbierta(seccionAbierta);
-    $$('a[data-seccion]').forEach((a) => a.addEventListener('click', (ev) => { ev.preventDefault(); $('#modal-menu').close(); irA(a.dataset.seccion); }));
+    $$('a[data-seccion]').forEach((a) => a.addEventListener('click', (ev) => { ev.preventDefault(); $('#modal-menu').close(); if (!a.closest('.menu-sub')) abrirGrupo(null); irA(a.dataset.seccion); }));
+    verSiHayMas();
   }
   // Enseña u oculta cada sección. Los datos no se tocan.
   function aplicarSecciones() {
     seccionesOrdenadas().forEach(([id]) => { const s = document.getElementById(id); s.hidden = !activa(id); $('#rejilla').append(s); });
     const activas = seccionesActivas();
-    repartir(activas.map(([id]) => id), (id) => document.getElementById(id));
     $('#nada').hidden = activas.length > 0;
     $('#pie').hidden = !activas.length;
     $('#rejilla').hidden = !activas.length;
     $('#sync').hidden = !activa('calendario');
+    colocar();
     pintarMenu();
   }
   function cambiarSeccion(id, si) {
@@ -1923,6 +1992,10 @@
   prepararVence();
   prepararGaraje();
   prepararObjetivo();
+  // Las tarjetas se recolocan cuando cambia lo que ocupa alguna, o la pantalla
+  const medidor = new ResizeObserver(() => { colocar(); verSiHayMas(); });
+  [$('#rejilla'), $('#menu'), ...$$('#rejilla > .tarjeta')].forEach((x) => medidor.observe(x));
+  $('#menu').addEventListener('scroll', verSiHayMas, { passive: true });
   prepararTipos();
   prepararPersonalizar();
   if (P.misDatos || SIN_EJEMPLOS) $('#restablecer').textContent = 'Borrar lo que he marcado y apuntado';
