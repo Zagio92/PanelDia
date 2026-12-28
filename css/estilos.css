@@ -187,6 +187,7 @@ ul { padding: 0; list-style: none; }
 .resumen { display: flex; flex-direction: column; gap: 9px; }
 .resumen li { display: flex; align-items: flex-start; gap: 10px; font-size: 15.5px; line-height: 1.4; opacity: 0; transform: translateX(-8px); }
 .visto .resumen li { animation: entra-izq .6s cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(.25s + var(--i) * .12s); }
+.quieto .resumen li { animation: none; opacity: 1; transform: none; }
 .resumen .ico { width: 20px; height: 20px; margin-top: 1px; opacity: .85; }
 .resumen b { font-weight: 700; }
 @keyframes entra-izq { to { opacity: 1; transform: none; } }
@@ -223,6 +224,7 @@ ul { padding: 0; list-style: none; }
   transform-origin: left; transform: scaleX(0);
 }
 .visto .ld-ev { animation: crece-x .7s cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(.45s + var(--i) * .09s); }
+.quieto .ld-ev { animation: none; transform: none; }
 @keyframes crece-x { to { transform: scaleX(1); } }
 .ld-ev b, .ld-ev small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ld-ev b { font-size: 12.5px; }

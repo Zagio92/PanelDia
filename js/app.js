@@ -329,20 +329,24 @@
   const textoTiempo = (c) => c === 0 ? 'Despejado' : c <= 2 ? 'Algo de nubes' : c === 3 ? 'Nublado' : c <= 48 ? 'Niebla' : c <= 57 ? 'Llovizna' : c <= 67 ? 'Lluvia' : c <= 77 ? 'Nieve' : c <= 82 ? 'Chubascos' : 'Tormenta';
   const iconoTiempo = (c) => c === 0 ? 'sol' : c <= 2 ? 'solnube' : c === 3 ? 'nube' : c <= 48 ? 'niebla' : c <= 67 ? 'lluvia' : c <= 77 ? 'nieve' : c <= 82 ? 'lluvia' : 'tormenta';
 
+  // De la respuesta de Open-Meteo a lo que se pinta. Se guarda entera para poder contar las horas desde la que sea en cada momento.
+  function entenderTiempo(j) {
+    const hAhora = AHORA.getHours();
+    // Las próximas horas, de tres en tres. De noche siguen en el día de mañana (las posiciones 24 en adelante)
+    const horas = [1, 4, 7, 10].map((k) => hAhora + k).map((i) => ({ h: i % 24, temp: Math.round(j.hourly.temperature_2m[i]), codigo: j.hourly.weather_code[i], lluvia: j.hourly.precipitation_probability[i] ?? 0 }));
+    const dias = j.daily.time.slice(1).map((fecha, i) => ({ fecha, codigo: j.daily.weather_code[i + 1], max: Math.round(j.daily.temperature_2m_max[i + 1]), min: Math.round(j.daily.temperature_2m_min[i + 1]), lluvia: j.daily.precipitation_probability_max[i + 1] ?? 0 }));
+    let lluviaDesde = null;
+    for (let h = hAhora; h <= 23; h++) if (j.hourly.precipitation_probability[h] >= 50) { lluviaDesde = h; break; }
+    return { actual: { temp: Math.round(j.current.temperature_2m), codigo: j.current.weather_code }, max: Math.round(j.daily.temperature_2m_max[0]), min: Math.round(j.daily.temperature_2m_min[0]), horas, dias, lluviaDesde, respuesta: j };
+  }
+
   async function cargarTiempo() {
     if (params.get('tiempo') === 'ejemplo') return TIEMPO_EJEMPLO;
     try {
       const u = `https://api.open-meteo.com/v1/forecast?latitude=${P.persona.lat}&longitude=${P.persona.lon}&current=temperature_2m,weather_code&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Madrid')}&forecast_days=6`;
       const ctl = new AbortController(); setTimeout(() => ctl.abort(), 3500);
       const r = await fetch(u, { signal: ctl.signal });
-      const j = await r.json();
-      const hAhora = AHORA.getHours();
-      // Las próximas horas, de tres en tres. De noche siguen en el día de mañana (las posiciones 24 en adelante)
-      const horas = [1, 4, 7, 10].map((k) => hAhora + k).map((i) => ({ h: i % 24, temp: Math.round(j.hourly.temperature_2m[i]), codigo: j.hourly.weather_code[i], lluvia: j.hourly.precipitation_probability[i] ?? 0 }));
-      const dias = j.daily.time.slice(1).map((fecha, i) => ({ fecha, codigo: j.daily.weather_code[i + 1], max: Math.round(j.daily.temperature_2m_max[i + 1]), min: Math.round(j.daily.temperature_2m_min[i + 1]), lluvia: j.daily.precipitation_probability_max[i + 1] ?? 0 }));
-      let lluviaDesde = null;
-      for (let h = hAhora; h <= 23; h++) if (j.hourly.precipitation_probability[h] >= 50) { lluviaDesde = h; break; }
-      return { actual: { temp: Math.round(j.current.temperature_2m), codigo: j.current.weather_code }, max: Math.round(j.daily.temperature_2m_max[0]), min: Math.round(j.daily.temperature_2m_min[0]), horas, dias, lluviaDesde };
+      return entenderTiempo(await r.json());
     } catch (e) {
       return TIEMPO_EJEMPLO;
     }
@@ -598,21 +602,20 @@
     return h < 6 ? 'Buenas noches' : h < 14 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches';
   }
 
-  function pintarHoy(tiempo) {
+  // Con «callado» se cambia solo lo que depende de la hora, sin repetir las animaciones
+  function pintarHoy(tiempo, callado = false) {
     const el = $('#hoy');
     el.dataset.franja = franja();
     const ahoraEv = deHoy.find((e) => e.ini <= AHORA && e.fin > AHORA);
     const siguiente = deHoy.find((e) => e.ini > AHORA);
-    const ocupado = deHoy.reduce((s, e) => s + (e.fin - e.ini) / 6e4, 0);
     const libre = libresHoy();
-    const libreMin = libre.reduce((s, l) => s + l.min, 0);
     const vencePronto = venceOrdenado().find((v) => !estado.vence[v.id]);
     const cumple = eventos.find((e) => e.calendario === 'cumples' && e.ini >= HOY && diasEntre(HOY, e.ini) <= 7);
 
     const lineas = [];
     const agenda = activa('calendario');
     const todoElDia = eventosDe(HOY).filter((e) => e.todoElDia && e.calendario !== 'cumples');
-    if (agenda) lineas.push(`${ico('calendario')}<span>${deHoy.length ? `Hoy tienes <b>${deHoy.length} ${deHoy.length === 1 ? 'cosa' : 'cosas'}</b>` : 'Hoy no tienes nada'} en la agenda y <b>${duracion(libreMin)} libres</b> entre las 8 y las 22.</span>`);
+    if (agenda) lineas.push(`${ico('calendario')}<span>${deHoy.length ? `Hoy tienes <b>${deHoy.length} ${deHoy.length === 1 ? 'cosa' : 'cosas'}</b>` : 'Hoy no tienes nada'} en la agenda.${textoLibre(libre)}</span>`);
     if (agenda && todoElDia.length) lineas.push(`${ico('calendario')}<span>Todo el día: <b>${todoElDia.slice(0, 2).map((e) => esc(e.titulo)).join('</b> y <b>')}</b>${todoElDia.length > 2 ? ` y ${todoElDia.length - 2} más` : ''}.</span>`);
     if (agenda && ahoraEv) lineas.push(`${ico('reloj')}<span>Ahora: <b>${esc(ahoraEv.titulo)}</b>${siguiente ? `. Después, <b>${esc(siguiente.titulo)}</b> a las ${hm(siguiente.ini)}` : ''}.</span>`);
     else if (agenda && siguiente) { const m = Math.round((siguiente.ini - AHORA) / 6e4); lineas.push(`${ico('reloj')}<span>Lo siguiente: <b>${esc(siguiente.titulo)}</b> ${m < 90 ? `en <b>${m} min</b>` : `a las <b>${hm(siguiente.ini)}</b>`}.</span>`); }
@@ -623,7 +626,7 @@
     const fecha = `${cap(DIAS[HOY.getDay()])}, ${HOY.getDate()} de ${MESES[HOY.getMonth()]} · semana ${semanaIso(HOY)}`;
     const t = tiempo || TIEMPO_EJEMPLO;
 
-    el.innerHTML = `
+    const html = `
       <div class="hero-fondo" aria-hidden="true"><i></i><i></i><i></i></div>
       <div class="hero-cuerpo">
         <div class="hero-texto">
@@ -643,8 +646,19 @@
       </div>
       ${agenda ? lineaDelDia(libre) : ''}
       ${P.persona.foco ? `<div class="hero-foco">${ico('objetivos')}<span>Foco de la semana: <b>${esc(P.persona.foco)}</b></span></div>` : ''}`;
-    void ocupado;
+    const suave = callado && el.classList.contains('visto');
+    el.classList.toggle('quieto', suave);
+    if (!suave) { el.innerHTML = html; return; }
+    const nuevo = document.createElement('template'); nuevo.innerHTML = html;
+    ['.hero-cuerpo', '.linea-dia'].forEach((s) => {
+      const viejo = $(s, el), otro = $(s, nuevo.content);
+      if (!viejo || !otro) return;
+      const corrido = viejo.scrollLeft; viejo.replaceWith(otro); otro.scrollLeft = corrido;
+    });
   }
+
+  // Lo que ocupa algún rato de hoy, también si empezó ayer (un turno de noche)
+  const ocupanHoy = () => eventos.filter((e) => !e.todoElDia && e.fin && e.fin > HOY && e.ini < masDias(HOY, 1));
 
   // Huecos libres de más de 45 min entre las 8:00 y las 22:00
   function libresHoy() {
@@ -652,7 +666,7 @@
     const fin = new Date(HOY); fin.setHours(22, 0, 0, 0);
     const huecos = [];
     let t = ini;
-    deHoy.forEach((e) => {
+    ocupanHoy().forEach((e) => {
       if (e.ini > t) huecos.push({ a: new Date(t), b: new Date(Math.min(e.ini, fin)) });
       if (e.fin > t) t = e.fin;
     });
@@ -660,14 +674,24 @@
     return huecos.map((h) => ({ ...h, min: (h.b - h.a) / 6e4 })).filter((h) => h.min >= 45);
   }
 
+  // «Tiempo libre: de 15:00 a 22:00 (7 h).» Solo cuenta lo que queda de día.
+  function textoLibre(libre) {
+    const quedan = libre.map((h) => (h.a < AHORA ? { a: null, b: h.b, min: Math.ceil((h.b - AHORA) / 6e4) } : h)).filter((h) => h.min >= 15);
+    if (!quedan.length) return AHORA.getHours() < 22 ? ' Sin huecos libres hasta las 22:00.' : '';
+    const ratos = quedan.slice(0, 3).map((h) => `<b>${h.a ? `de ${hm(h.a)} a ${hm(h.b)}` : `desde ahora hasta las ${hm(h.b)}`}</b>`);
+    if (quedan.length > 3) ratos.push(quedan.length === 4 ? 'un hueco más' : `${quedan.length - 3} huecos más`);
+    const ultimo = ratos.pop();
+    return ` Tiempo libre: ${ratos.length ? `${ratos.join(', ')} y ` : ''}${ultimo} (${duracion(quedan.reduce((s, h) => s + h.min, 0))}${quedan.length > 1 ? ' en total' : ''}).`;
+  }
+
   function lineaDelDia(libre) {
     const H0 = 7, H1 = 23;
-    const x = (d) => ((d.getHours() + d.getMinutes() / 60 - H0) / (H1 - H0)) * 100;
+    const x = (d) => (((d - HOY) / 36e5 - H0) / (H1 - H0)) * 100, dentro = (d) => Math.min(100, Math.max(0, x(d)));
     const marcas = [];
     for (let h = H0; h <= H1; h += 2) marcas.push(`<span class="ld-marca" style="left:${((h - H0) / (H1 - H0)) * 100}%">${h}:00</span>`);
-    const bloques = deHoy.map((e, i) => {
+    const bloques = ocupanHoy().filter((e) => dentro(e.fin) > dentro(e.ini)).map((e, i) => {
       const pasado = e.fin <= AHORA, ahora = e.ini <= AHORA && e.fin > AHORA;
-      return `<div class="ld-ev ${pasado ? 'pasado' : ''} ${ahora ? 'ahora' : ''}" style="left:${x(e.ini)}%;width:${x(e.fin) - x(e.ini)}%;--c:${colorCal(e.calendario)};--i:${i}">
+      return `<div class="ld-ev ${pasado ? 'pasado' : ''} ${ahora ? 'ahora' : ''}" style="left:${dentro(e.ini)}%;width:${dentro(e.fin) - dentro(e.ini)}%;--c:${colorCal(e.calendario)};--i:${i}">
         <b>${esc(e.titulo)}</b><small>${hm(e.ini)} · ${duracion((e.fin - e.ini) / 6e4)}</small></div>`;
     }).join('');
     const huecos = libre.filter((h) => h.b > AHORA && h.min >= 60).map((h) =>
@@ -1646,7 +1670,25 @@
   if (location.hash && seccionesActivas().length && !activa(location.hash.slice(1))) irA(seccionesActivas()[0][0]);
   requestAnimationFrame(() => { document.body.classList.add('listo'); animarEntrada(); });
   comprobarVersion();
-  // En el móvil el panel se queda abierto de un día para otro: al volver, se carga de nuevo para enseñar el día de hoy
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !params.get('hora') && iso(new Date()) !== iso(HOY) && !$('dialog[open]')) location.reload(); });
+  // En el móvil el panel se queda abierto horas o de un día para otro. Al volver, y cada minuto, se pone en hora:
+  // el saludo, lo siguiente, el tiempo libre y la previsión. Si ha cambiado el día, se carga de nuevo.
+  let tiempoPedido = Date.now();
+  async function ponerEnHora() {
+    if (document.hidden || params.get('hora') || $('dialog[open]')) return;
+    if (iso(new Date()) !== iso(HOY)) { if (!document.activeElement.matches('input, textarea')) location.reload(); return; }
+    const antes = new Date(AHORA);
+    AHORA.setTime(Date.now());
+    if (TIEMPO && TIEMPO.respuesta) TIEMPO = entenderTiempo(TIEMPO.respuesta);
+    pintarHoy(TIEMPO, true);
+    if (eventos.some((e) => e.fin && e.fin > antes && e.fin <= AHORA)) pintarCalendario();
+    // La previsión se vuelve a pedir cada media hora, o a los dos minutos si falló
+    if (!TIEMPO || params.get('tiempo') === 'ejemplo' || Date.now() - tiempoPedido < (TIEMPO.ejemplo ? 2 : 30) * 6e4) return;
+    tiempoPedido = Date.now();
+    const { lat, lon } = P.persona, t = await cargarTiempo();
+    if (t.ejemplo || P.persona.lat !== lat || P.persona.lon !== lon) return;
+    TIEMPO = t; pintarHoy(t, true);
+  }
+  document.addEventListener('visibilitychange', ponerEnHora);
+  setInterval(ponerEnHora, 6e4);
   if (!TIEMPO) cargarTiempo().then((t) => { TIEMPO = t; pintarHoy(t); $('#hoy').classList.add('visto'); });
 })();
