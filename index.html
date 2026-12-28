@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/estilos.css?v=2.9.2">
+  <link rel="stylesheet" href="css/estilos.css?v=2.10.0">
   <script>
     // El tema se pone antes de pintar, para que no parpadee
     try { const t = localStorage.getItem('panel2:tema'); if (t) document.documentElement.dataset.theme = JSON.parse(t); } catch (e) {}
@@ -63,6 +63,8 @@
 
       <section class="tarjeta t-habitos" id="habitos"></section>
       <section class="tarjeta t-salud" id="salud"></section>
+
+      <section class="tarjeta t-garaje" id="garaje"></section>
 
       <section class="tarjeta t-suscripciones" id="suscripciones"></section>
       <section class="tarjeta t-objetivos" id="objetivos"></section>
@@ -284,6 +286,51 @@
     </form>
   </dialog>
 
+  <dialog class="modal modal-ancho" id="modal-ficha" aria-labelledby="ficha-titulo">
+    <div class="modal-cabeza">
+      <h3 id="ficha-titulo"></h3>
+      <button type="button" class="boton-icono" id="ficha-cerrar" aria-label="Cerrar la ficha" autofocus></button>
+    </div>
+    <div id="ficha-cuerpo"></div>
+  </dialog>
+
+  <dialog class="modal" id="modal-vehiculo" aria-labelledby="vehiculo-titulo">
+    <form method="dialog" id="form-vehiculo">
+      <h3 id="vehiculo-titulo"></h3>
+      <div class="modal-dos">
+        <label>Marca<input name="marca" required maxlength="24" placeholder="Seat" autocomplete="off"></label>
+        <label>Modelo<input name="modelo" maxlength="30" placeholder="León" autocomplete="off"></label>
+      </div>
+      <div class="modal-tres">
+        <label>Año<input name="anio" inputmode="numeric" maxlength="4" placeholder="2019" autocomplete="off"></label>
+        <label>Matrícula<input name="matricula" maxlength="12" placeholder="1234 BCD" autocomplete="off" autocapitalize="characters"></label>
+        <label>Kilómetros<input name="km" inputmode="numeric" maxlength="12" placeholder="84.500" autocomplete="off"></label>
+      </div>
+      <label>Notas (opcional)<textarea name="notas" rows="2" maxlength="600" placeholder="Presión de las ruedas, tipo de aceite…"></textarea></label>
+      <fieldset class="opciones"><legend>Color</legend><div class="opciones-fila" data-colores></div></fieldset>
+      <div class="modal-botones">
+        <p class="modal-error" id="vehiculo-error" role="alert"></p>
+        <button type="button" class="boton boton-peligro" id="vehiculo-borrar">Borrar</button>
+        <button type="button" class="boton boton-suave" id="vehiculo-cancelar">Cancelar</button>
+        <button type="submit" class="boton boton-fuerte">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="modal" id="modal-garaje" aria-labelledby="garaje-titulo" aria-describedby="garaje-de">
+    <form method="dialog" id="form-garaje">
+      <h3 id="garaje-titulo"></h3>
+      <p class="garaje-de" id="garaje-de"></p>
+      <div id="garaje-campos"></div>
+      <div class="modal-botones">
+        <p class="modal-error" id="garaje-error" role="alert"></p>
+        <button type="button" class="boton boton-peligro" id="garaje-borrar">Borrar</button>
+        <button type="button" class="boton boton-suave" id="garaje-cancelar">Cancelar</button>
+        <button type="submit" class="boton boton-fuerte">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog class="modal" id="modal-confirmar" aria-labelledby="confirmar-titulo" aria-describedby="confirmar-texto">
     <h3 id="confirmar-titulo"></h3>
     <p class="confirmar-texto" id="confirmar-texto"></p>
@@ -295,14 +342,14 @@
 
   <div class="aviso" id="aviso" role="status" aria-live="polite"></div>
 
-  <script src="js/version.js?v=2.9.2"></script>
-  <script src="js/datos.js?v=2.9.2"></script>
-  <script src="js/calendario.js?v=2.9.2"></script>
+  <script src="js/version.js?v=2.10.0"></script>
+  <script src="js/datos.js?v=2.10.0"></script>
+  <script src="js/calendario.js?v=2.10.0"></script>
   <!-- Tus datos: solo están en este ordenador (carpeta datos/, fuera de Git). Si faltan, se ven los de ejemplo. -->
-  <script src="datos/mis-datos.js?v=2.9.2"></script>
-  <script src="datos/mi-calendario.js?v=2.9.2"></script>
-  <script src="js/google.js?v=2.9.2"></script>
-  <script src="js/graficos.js?v=2.9.2"></script>
-  <script src="js/app.js?v=2.9.2"></script>
+  <script src="datos/mis-datos.js?v=2.10.0"></script>
+  <script src="datos/mi-calendario.js?v=2.10.0"></script>
+  <script src="js/google.js?v=2.10.0"></script>
+  <script src="js/graficos.js?v=2.10.0"></script>
+  <script src="js/app.js?v=2.10.0"></script>
 </body>
 </html>

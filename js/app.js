@@ -120,6 +120,7 @@
     tema: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
     temaClaro: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.2M12 19.8V22M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2 12h2.2M19.8 12H22M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/>',
     ajustes: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+    garaje: '<path d="M3 20V9.5L12 4l9 5.5V20"/><path d="M7 20v-8h10v8M7 16h10"/>',
     lapiz: '<path d="M15.5 4.5 19.5 8.5 9 19H5v-4L15.5 4.5Z"/>',
     subir: '<path d="M12 19V5M6 11l6-6 6 6"/>',
     bajar: '<path d="M12 5v14M6 13l6 6 6-6"/>',
@@ -199,6 +200,7 @@
   };
   const OBJETIVOS = listaEditable('objetivosLista', conId(P.objetivos));
   const HUCHAS = listaEditable('huchasLista', conId(P.ahorro));
+  const GARAJE = listaEditable('garaje', conId((P.garaje || []).map((v) => ({ nombre: [v.marca, v.modelo].filter(Boolean).join(' '), ...v }))));
   const SUSCRIPCIONES = listaEditable('suscripcionesLista', conId(P.suscripciones));
 
   // Números escritos a la española: 1.284,50 · 1284,5 · 1284.5
@@ -222,11 +224,12 @@
     form.addEventListener('submit', (ev) => {
       ev.preventDefault();
       const d = Object.fromEntries([...new FormData(form)].map(([k, x]) => [k, String(x).trim()]));
-      const datos = v.leer(d);
+      const datos = v.leer(d, lista.todos().find((y) => y.id === abierto));
       if (typeof datos === 'string') { error.textContent = datos; return; }
       if (d.color) datos.color = d.color; // sin elegir, se queda el que tenía
       if (abierto) lista.editar(abierto, datos); else lista.anadir(datos);
       m.close(); v.pintar(); avisar(abierto ? v.guardado : v.anadido);
+      if (!abierto && v.despues) v.despues(lista.todos().at(-1).id);
     });
     borrar.addEventListener('click', async () => {
       const x = lista.todos().find((y) => y.id === abierto);
@@ -407,7 +410,7 @@
   // Todas las secciones del panel, en el orden en que se ven: id, nombre e icono
   const SECCIONES = [
     ['hoy', 'Hoy', 'hoy'], ['calendario', 'Calendario', 'calendario'], ['vence', 'Lo que vence', 'vence'], ['dinero', 'Dinero', 'dinero'],
-    ['habitos', 'Hábitos', 'habitos'], ['salud', 'Salud', 'salud'], ['suscripciones', 'Suscripciones', 'suscripciones'], ['objetivos', 'Objetivos', 'objetivos'],
+    ['habitos', 'Hábitos', 'habitos'], ['salud', 'Salud', 'salud'], ['garaje', 'Garaje', 'garaje'], ['suscripciones', 'Suscripciones', 'suscripciones'], ['objetivos', 'Objetivos', 'objetivos'],
     ['gente', 'Gente que importa', 'gente'], ['ahorro', 'Huchas', 'ahorro'], ['datos', 'Tus datos', 'datos'], ['nota', 'Notas', 'nota'],
   ];
   // En el orden elegido y con los nombres elegidos. Las que no están en la lista guardada van al final.
@@ -418,7 +421,7 @@
   const seccionesActivas = () => seccionesOrdenadas().filter(([id]) => activa(id));
 
   // Ancho de cada tarjeta para que no queden huecos. En PC, 12 columnas; en tablet, 2.
-  const ANCHO = { hoy: 12, calendario: 12, vence: 4, dinero: 8, habitos: 7, salud: 5, suscripciones: 4, objetivos: 4, gente: 4, ahorro: 4, datos: 5, nota: 3 };
+  const ANCHO = { hoy: 12, calendario: 12, vence: 4, dinero: 8, habitos: 7, salud: 5, garaje: 12, suscripciones: 4, objetivos: 4, gente: 4, ahorro: 4, datos: 5, nota: 3 };
   function repartir(ids, buscar) {
     const filas = [];
     ids.forEach((id) => {
@@ -489,7 +492,7 @@
     almacen.guardar('secciones', estado.secciones);
     aplicarSecciones();
     // Lo que se nombra en otras tarjetas también aparece o desaparece
-    montarEventos(); pintarHoy(TIEMPO); pintarCalendario(); pintarSalud(); pintarDatos();
+    montarEventos(); pintarHoy(TIEMPO); pintarCalendario(); pintarVence(); pintarSalud(); pintarDatos();
     if (!$('#personalizar').hidden) personalizar(true);
     const primera = seccionesActivas()[0];
     if ($('#personalizar').hidden && primera && (!si && eraAbierta || !activa(seccionAbierta))) irA(primera[0]);
@@ -793,7 +796,7 @@
   }
 
   // ── Lo que vence ─────────────────────────────────────────────────────
-  const venceOrdenado = () => VENCE.todos().sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const venceOrdenado = () => [...VENCE.todos(), ...citasGaraje()].sort((a, b) => a.fecha.localeCompare(b.fecha));
   function pintarVence() {
     const el = $('#vence');
     const lista = venceOrdenado().sort((a, b) => (estado.vence[a.id] ? 1 : 0) - (estado.vence[b.id] ? 1 : 0));
@@ -813,9 +816,13 @@
         </li>`;
       }).join('')}</ul>`;
     $('[data-nuevo-vence]', el).addEventListener('click', () => abrirVence());
-    $$('[data-editar]', el).forEach((b) => b.addEventListener('click', () => abrirVence(b.dataset.editar)));
+    // Las citas del garaje se cambian en la ficha del vehículo
+    const delGaraje = (id) => lista.find((v) => v.id === id && v.vehiculo);
+    $$('[data-editar]', el).forEach((b) => b.addEventListener('click', () => { const g = delGaraje(b.dataset.editar); if (g) abrirGaraje(g.clase, g.vehiculo); else abrirVence(b.dataset.editar); }));
     $$('.boton-check', el).forEach((b) => b.addEventListener('click', () => {
-      const id = b.dataset.id;
+      const id = b.dataset.id, g = delGaraje(id);
+      // La ITV y la revisión hechas pasan al histórico
+      if (g && g.clase !== 'seguro') { abrirGaraje(g.clase + 'Hecha', g.vehiculo, null, true); return; }
       if (estado.vence[id]) delete estado.vence[id]; else { estado.vence[id] = true; avisar('Hecho. Uno menos.'); }
       almacen.guardar('vence', estado.vence); pintarVence(); pintarHoy(TIEMPO);
     }));
@@ -1071,6 +1078,8 @@
   // Todo lo que se guarde con una clave nueva tiene que estar también aquí, o no entrará en la copia.
   const esObjeto = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
   const esLista = (...campos) => (v) => esObjeto(v) && (!v.editados || (esObjeto(v.editados) && Object.values(v.editados).every(esObjeto))) && [v.nuevos, v.borrados].every((x) => !x || Array.isArray(x)) && (v.nuevos || []).every((x) => esObjeto(x) && ['id', ...campos].every((k) => x[k] !== undefined && x[k] !== null));
+  const esGaraje = (v) => esLista('nombre')(v) && [...(v.nuevos || []), ...Object.values(v.editados || {})].every((x) =>
+    [x.itvs, x.revisiones].every((l) => !l || (Array.isArray(l) && l.every((r) => esObjeto(r) && r.id && r.fecha))) && (!x.seguro || (esObjeto(x.seguro) && !!x.seguro.cobro)));
   const deTextos = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
   const COPIA = {
     ajustes: (v) => esObjeto(v) && typeof v.nombre === 'string' && typeof v.ciudad === 'string', secciones: esObjeto,
@@ -1079,10 +1088,10 @@
     gastos: (v) => Array.isArray(v) && v.every((g) => esObjeto(g) && typeof g.importe === 'number' && typeof g.fecha === 'string'),
     vence: esObjeto, habitos: (v) => esObjeto(v) && Object.values(v).every(esObjeto),
     tiposVence: esLista('nombre'), venceLista: esLista('que', 'fecha'), habitosLista: esLista('nombre'), personas: esLista('nombre'),
-    objetivosLista: esLista('nombre', 'hecho', 'meta'), huchasLista: esLista('nombre', 'tengo', 'meta'), suscripcionesLista: esLista('nombre', 'precio', 'cobro'),
+    objetivosLista: esLista('nombre', 'hecho', 'meta'), huchasLista: esLista('nombre', 'tengo', 'meta'), suscripcionesLista: esLista('nombre', 'precio', 'cobro'), garaje: esGaraje,
   };
   // Un archivo estropeado o retocado no debe dejar el panel sin abrir: se mira cada dato antes de guardarlo.
-  const LIBRES = ['nombre', 'que', 'detalle', 'nota', 'desde', 'unidad', 'concepto', 'ciudad'], NUMEROS = ['importe', 'hecho', 'meta', 'tengo', 'precio', 'anio', 'lat', 'lon'], FECHAS = ['fecha', 'cobro', 'inicio', 'hasta'];
+  const LIBRES = ['nombre', 'que', 'detalle', 'nota', 'desde', 'unidad', 'concepto', 'ciudad', 'marca', 'modelo', 'matricula', 'compania', 'coberturas', 'trabajo', 'notas'], NUMEROS = ['importe', 'hecho', 'meta', 'tengo', 'precio', 'anio', 'lat', 'lon', 'km', 'revKm', 'coste'], FECHAS = ['fecha', 'cobro', 'inicio', 'hasta', 'itv', 'revFecha', 'kmFecha'];
   function datoSano(v, clave = '') {
     if (v === null || typeof v === 'boolean') return true;
     if (NUMEROS.includes(clave)) return Number.isFinite(v);
@@ -1213,8 +1222,227 @@
     pintarGoogle();
   }
 
+  // ── Garaje ───────────────────────────────────────────────────────────
+  // Una ficha por vehículo. La próxima ITV, el cobro del seguro y la próxima revisión salen solos en «Lo que vence»
+  // (citasGaraje): se guardan una sola vez, aquí. En «itvs» y «revisiones» va el histórico.
+  const RESULTADOS_ITV = { favorable: 'Favorable', leves: 'Favorable con defectos leves', desfavorable: 'Desfavorable', negativa: 'Negativa' };
+  const CADA_CUANTO = { 'año': 'Año', semestre: 'Seis meses', trimestre: 'Tres meses', mes: 'Mes' };
+  const AVISO_KM = 1000; // la revisión por kilómetros se avisa cuando faltan menos
+  const enKm = (n) => `${num(n)} km`;
+  const esFecha = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
+  const conAnio = (s) => `${fechaCorta(desdeIso(s))} ${s.slice(0, 4)}`;
+  const precioSeguro = (s) => (s.precio === null || s.precio === undefined ? '' : `${eur(s.precio, !Number.isInteger(s.precio))} ${s.cada === 'semestre' ? 'cada seis meses' : s.cada === 'trimestre' ? 'cada tres meses' : `al ${s.cada}`}`);
+  const quedanKm = (v) => (v.revKm && Number.isFinite(v.km) ? v.revKm - v.km : null);
+  const porFecha = (lista) => [...(lista || [])].sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const vehiculo = (id) => GARAJE.todos().find((v) => v.id === id);
+
+  // Lo que el garaje pone en «Lo que vence». El id del seguro lleva la fecha: así, el cobro siguiente vuelve a salir pendiente.
+  function citasGaraje() {
+    if (!activa('garaje')) return [];
+    return GARAJE.todos().flatMap((v) => {
+      const cita = (clase, que, fecha, detalle, cola = '') => ({ id: `garaje:${v.id}:${clase}${cola}`, que: `${que} · ${v.nombre}`, fecha, detalle, tipo: 'coche', vehiculo: v.id, clase });
+      const cobro = v.seguro ? iso(proximoCobro(v.seguro)) : null;
+      return [
+        v.itv && cita('itv', 'ITV', v.itv, v.matricula),
+        cobro && cita('seguro', 'Seguro', cobro, [v.seguro.compania, precioSeguro(v.seguro)].filter(Boolean).join(' · '), `:${cobro}`),
+        v.revFecha && cita('rev', 'Revisión', v.revFecha, v.revKm ? `O al llegar a los ${enKm(v.revKm)}` : ''),
+      ].filter(Boolean);
+    });
+  }
+
+  // Lo próximo de cada vehículo: { titulo, texto, pie, nivel }
+  function proximoVehiculo(v) {
+    const dia = (f) => { const n = diasEntre(HOY, desdeIso(f)); return { texto: conAnio(f), pie: cuando(n), nivel: n < 0 ? 'mal' : n <= 31 ? 'pronto' : '' }; };
+    const km = quedanKm(v), rev = v.revFecha ? dia(v.revFecha) : { texto: 'Sin apuntar', pie: '', nivel: '' };
+    if (v.revKm) {
+      const faltan = km === null ? '' : km > 0 ? `faltan ${enKm(km)}` : km === 0 ? 'ya toca' : `pasada por ${enKm(-km)}`;
+      if (v.revFecha) rev.pie += ` · o a los ${enKm(v.revKm)}${km !== null && km < AVISO_KM ? ` (${faltan})` : ''}`;
+      else { rev.texto = `A los ${enKm(v.revKm)}`; rev.pie = faltan; }
+      if (km !== null && km <= 0) rev.nivel = 'mal'; else if (km !== null && km < AVISO_KM && !rev.nivel) rev.nivel = 'pronto';
+    }
+    return [
+      { titulo: 'ITV', ...(v.itv ? dia(v.itv) : { texto: 'Sin apuntar', pie: '', nivel: '' }) },
+      { titulo: 'Seguro', ...(v.seguro ? dia(iso(proximoCobro(v.seguro))) : { texto: 'Sin apuntar', pie: '', nivel: '' }) },
+      { titulo: 'Revisión', ...rev },
+    ];
+  }
+
+  const lineaVehiculo = (v) => [v.anio, Number.isFinite(v.km) ? enKm(v.km) : ''].filter(Boolean).join(' · ');
+  function pintarGaraje() {
+    const el = $('#garaje'), lista = GARAJE.todos();
+    el.innerHTML = cabecera('garaje', 'Garaje', `<div class="t-acciones">${lista.length > 1 ? chip(`${lista.length} vehículos`) : ''}<button class="boton boton-fuerte" data-nuevo>${ico('mas')}Vehículo</button></div>`) +
+      (lista.length ? '' : '<div class="vacio-tarjeta"><p>Aún no hay vehículos. Añade el primero y su ITV, su seguro y sus revisiones saldrán también en «Lo que vence».</p></div>') +
+      `<ul class="gar-lista">${lista.map((v, i) => `<li style="--i:${i}"><button type="button" class="gar-coche" data-editar="${esc(v.id)}" aria-label="Abrir la ficha de ${esc(v.nombre)}">
+          <span class="gar-cab"><span class="gar-logo" style="--c:${colorVar(v.color)}">${ico('coche')}</span><span class="gar-nombre"><b>${esc(v.nombre)}</b><small>${esc(lineaVehiculo(v))}</small></span>${v.matricula ? `<span class="matricula">${esc(v.matricula)}</span>` : ''}</span>
+          <span class="gar-datos">${proximoVehiculo(v).map((d) => `<span class="${d.nivel}"><small>${d.titulo}</small><b>${d.texto}</b>${d.pie ? `<em>${d.pie}</em>` : ''}</span>`).join('')}</span>
+        </button></li>`).join('')}</ul>`;
+    conectarLista(el, (id) => (id ? abrirFicha(id) : abrirVehiculo()));
+  }
+
+  // ── La ficha: se lee todo, y cada apartado tiene su botón para cambiarlo
+  let fichaAbierta = null;
+  function abrirFicha(id) {
+    fichaAbierta = id; pintarFicha();
+    const m = $('#modal-ficha');
+    if (!m.open) m.showModal();
+    m.scrollTop = 0;
+  }
+  function pintarFicha() {
+    const m = $('#modal-ficha'), v = vehiculo(fichaAbierta);
+    if (!v) { if (m.open) m.close(); return; }
+    $('#ficha-titulo').textContent = v.nombre;
+    const [itv, , rev] = proximoVehiculo(v), s = v.seguro;
+    const boton = (clase, texto, icono = 'lapiz') => `<button type="button" class="boton boton-suave" data-abrir="${clase}">${ico(icono)}${texto}</button>`;
+    const dato = (d) => `<p class="ficha-dato ${d.nivel}"><b>${d.texto}</b>${d.pie ? `<span>${d.pie}</span>` : ''}</p>`;
+    const historico = (clase, lista, titulo, linea) => (lista && lista.length ? `<h5>Histórico</h5><ul class="ficha-historico">${porFecha(lista).map((r) => `<li><button type="button" data-abrir="${clase}" data-registro="${esc(r.id)}" aria-label="Editar ${titulo} del ${conAnio(r.fecha)}"><b>${conAnio(r.fecha)}</b><span>${linea(r).filter(Boolean).map(esc).join(' · ')}</span>${ico('lapiz')}</button></li>`).join('')}</ul>` : '');
+    $('#ficha-cuerpo').innerHTML = `
+      <div class="ficha-datos">${v.matricula ? `<span class="matricula">${esc(v.matricula)}</span>` : ''}${v.anio ? `<span>Año ${v.anio}</span>` : ''}<span>${Number.isFinite(v.km) ? `${enKm(v.km)}${v.kmFecha ? ` <small>(${conAnio(v.kmFecha)})</small>` : ''}` : 'Sin kilómetros'}</span></div>
+      <div class="ficha-botones">${boton('km', 'Apuntar kilómetros', 'subir')}${boton('datos', 'Editar datos')}</div>
+      <section class="ajustes-secciones"><h4>ITV</h4>${dato(itv)}
+        <div class="ficha-botones">${boton('itvHecha', 'ITV hecha', 'check')}${boton('itv', v.itv ? 'Cambiar fecha' : 'Próxima fecha', 'calendario')}</div>
+        ${historico('itvHecha', v.itvs, 'la ITV', (r) => [RESULTADOS_ITV[r.resultado], r.km !== null && r.km !== undefined && enKm(r.km), r.nota])}</section>
+      <section class="ajustes-secciones"><h4>Seguro</h4>${s ? `<p class="ficha-dato ${proximoVehiculo(v)[1].nivel}"><b>${esc(s.compania)}</b><span>${precioSeguro(s)}</span><span>Próximo cobro: ${conAnio(iso(proximoCobro(s)))}, ${proximoVehiculo(v)[1].pie}</span></p>${s.coberturas ? `<p class="ficha-texto">${esc(s.coberturas)}</p>` : ''}` : '<p class="ficha-dato"><b>Sin apuntar</b></p>'}
+        <div class="ficha-botones">${s ? boton('seguro', 'Editar seguro') : boton('seguro', 'Añadir seguro', 'mas')}</div></section>
+      <section class="ajustes-secciones"><h4>Revisiones</h4>${dato(rev)}
+        <div class="ficha-botones">${boton('revHecha', 'Revisión hecha', 'check')}${boton('rev', v.revFecha || v.revKm ? 'Cambiar próxima' : 'Próxima revisión', 'calendario')}</div>
+        ${historico('revHecha', v.revisiones, 'la revisión', (r) => [r.trabajo, r.km !== null && r.km !== undefined && enKm(r.km), r.coste !== null && r.coste !== undefined && eur(r.coste, !Number.isInteger(r.coste))])}</section>
+      ${v.notas ? `<section class="ajustes-secciones"><h4>Notas</h4><p class="ficha-texto">${esc(v.notas)}</p></section>` : ''}`;
+  }
+  const garajeCambia = () => { pintarGaraje(); pintarFicha(); pintarVence(); pintarHoy(TIEMPO); };
+
+  const abrirVehiculo = ventana('vehiculo', GARAJE, {
+    nuevo: 'Nuevo vehículo', editar: 'Editar vehículo', borrar: '¿Borrar este vehículo?', guardado: 'Vehículo guardado', anadido: 'Vehículo añadido', borrado: 'Vehículo borrado',
+    alNacer: () => ({}),
+    alAbrir: (v) => ({ ...v, km: Number.isFinite(v.km) ? num(v.km) : '' }),
+    leer(d, antes) {
+      const km = d.km ? Math.round(leerNumero(d.km)) : null, anio = d.anio ? Number(d.anio) : null;
+      if (!d.marca) return 'Escribe la marca.';
+      if (anio !== null && !(Number.isInteger(anio) && anio >= 1900 && anio <= HOY.getFullYear() + 1)) return 'Escribe el año con cuatro cifras, o déjalo vacío.';
+      if (km !== null && !(km >= 0)) return 'Pon los kilómetros en número, por ejemplo 84.500.';
+      const kmFecha = km === null ? null : antes && antes.km === km ? antes.kmFecha || null : iso(HOY);
+      return { nombre: [d.marca, d.modelo].filter(Boolean).join(' '), marca: d.marca, modelo: d.modelo, anio, matricula: d.matricula.toUpperCase(), km, kmFecha, notas: d.notas };
+    },
+    pintar: () => garajeCambia(),
+    despues: (id) => abrirFicha(id), // para seguir con la ITV y el seguro
+  });
+
+  // ── Los demás apartados comparten una ventana. Cada clase dice sus campos y qué cambia en el vehículo.
+  const campo = (nombre, texto, extra = '') => `<label>${texto}<input name="${nombre}" autocomplete="off" ${extra}></label>`;
+  const campoFecha = (nombre, texto) => campo(nombre, texto, 'type="date"');
+  const campoNumero = (nombre, texto, ejemplo) => campo(nombre, texto, `inputmode="decimal" maxlength="12" placeholder="${ejemplo}"`);
+  const campoTexto = (nombre, texto, ejemplo, max) => `<label>${texto}<textarea name="${nombre}" rows="3" maxlength="${max}" placeholder="${ejemplo}"></textarea></label>`;
+  const campoLista = (nombre, texto, valores) => `<label>${texto}<select name="${nombre}">${Object.entries(valores).map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></label>`;
+  const dos = (...c) => `<div class="modal-dos">${c.join('')}</div>`;
+  const nota = (t) => `<p class="ajustes-nota">${t}</p>`;
+  const numeroODefecto = (s) => (s ? leerNumero(s) : null); // vacío → null; mal escrito → NaN
+  const kmLeidos = (s) => (s ? Math.round(leerNumero(s)) : null);
+  const enCampo = (n) => (n === null || n === undefined ? '' : cifra(n));
+  // Los kilómetros de un registro ponen al día los del vehículo si son más
+  const subirKm = (v, km, fecha) => (km !== null && km > (v.km ?? -1) ? { km, kmFecha: fecha } : {});
+  const conRegistro = (lista, r, datos) => (r ? lista.map((x) => (x.id === r.id ? { ...x, ...datos } : x)) : [...(lista || []), { ...datos, id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }]);
+  // ¿La fecha que había apuntada es la que se acaba de cumplir? Al añadir una antigua al histórico, la próxima no se toca.
+  const cumplida = (fecha, prevista) => !!prevista && diasEntre(desdeIso(fecha), desdeIso(prevista)) <= 60;
+  const MAL_KM = 'Pon los kilómetros en número, por ejemplo 84.500.';
+  const errorHecha = (d, que) => (!esFecha(d.fecha) ? `Elige la fecha de la ${que}.` : d.fecha > iso(HOY) ? `Esa fecha aún no ha llegado. Para la próxima ${que} hay otro campo.` : d.proxima && d.proxima <= d.fecha ? `La próxima ${que} tiene que ser posterior.` : '');
+  const CLASES = {
+    km: {
+      titulo: () => 'Apuntar kilómetros', campos: () => campoNumero('km', 'Lo que marca ahora', '84.500'), valores: (v) => ({ km: enCampo(v.km) }), hecho: 'Kilómetros apuntados',
+      leer(d) { const km = kmLeidos(d.km); return km >= 0 && km !== null ? { km, kmFecha: iso(HOY) } : MAL_KM; },
+    },
+    itv: {
+      titulo: () => 'Próxima ITV', campos: () => campoFecha('fecha', 'Fecha') + nota('Saldrá en «Lo que vence». Déjala vacía para quitarla.'), valores: (v) => ({ fecha: v.itv }), hecho: 'Fecha guardada',
+      leer: (d) => ({ itv: d.fecha || null }),
+    },
+    itvHecha: {
+      lista: 'itvs', borrar: '¿Borrar esta ITV del histórico?', hecho: 'ITV guardada en el histórico',
+      titulo: (r) => (r ? 'Editar ITV hecha' : 'ITV hecha'),
+      campos: (r) => dos(campoFecha('fecha', 'Cuándo se hizo'), campoNumero('km', 'Kilómetros (opcional)', '84.500')) + campoLista('resultado', 'Resultado', RESULTADOS_ITV) + campo('nota', 'Nota (opcional)', 'maxlength="140" placeholder="Cambiar las escobillas"') + (r ? '' : campoFecha('proxima', 'Próxima ITV (opcional)')),
+      valores: (v, r) => (r ? { ...r, km: enCampo(r.km) } : { fecha: iso(HOY), resultado: 'favorable' }),
+      leer(d, v, r, tachada) {
+        const km = kmLeidos(d.km), error = errorHecha(d, 'ITV');
+        if (error) return error;
+        if (Number.isNaN(km)) return MAL_KM;
+        const cambio = { itvs: conRegistro(v.itvs, r, { fecha: d.fecha, resultado: d.resultado, km, nota: d.nota }), ...subirKm(v, km, d.fecha) };
+        if (!r) cambio.itv = d.proxima || (tachada || cumplida(d.fecha, v.itv) ? null : v.itv || null);
+        return cambio;
+      },
+    },
+    seguro: {
+      titulo: (r, v) => (v.seguro ? 'Editar seguro' : 'Añadir seguro'), borrar: '¿Quitar este seguro?', hecho: 'Seguro guardado',
+      campos: () => campo('compania', 'Compañía', 'maxlength="40" placeholder="Nombre de la aseguradora"') + dos(campoNumero('precio', 'Precio (€)', '412,50'), campoLista('cada', 'Se paga cada', CADA_CUANTO)) + campoFecha('cobro', 'Próximo cobro') + campoTexto('coberturas', 'Coberturas (opcional)', 'Terceros ampliado, lunas, robo e incendio, asistencia en carretera…', 600) + nota('El cobro saldrá en «Lo que vence» y pasará solo al siguiente.'),
+      valores: (v) => (v.seguro ? { ...v.seguro, precio: enCampo(v.seguro.precio), cobro: iso(proximoCobro(v.seguro)) } : { cada: 'año' }),
+      leer(d) {
+        const precio = numeroODefecto(d.precio);
+        if (!d.compania) return 'Escribe la compañía.';
+        if (Number.isNaN(precio)) return 'Pon el precio en número, por ejemplo 412,50.';
+        if (!esFecha(d.cobro)) return 'Elige la fecha del próximo cobro.';
+        return { seguro: { compania: d.compania, precio, cada: d.cada, cobro: d.cobro, coberturas: d.coberturas } };
+      },
+    },
+    rev: {
+      titulo: () => 'Próxima revisión', hecho: 'Próxima revisión guardada',
+      campos: () => dos(campoFecha('fecha', 'Fecha'), campoNumero('km', 'O a los (km)', '90.000')) + nota('Vale con uno de los dos. La fecha saldrá en «Lo que vence»; los kilómetros se avisan en Garaje cuando falten menos de 1.000. Déjalos vacíos para quitarla.'),
+      valores: (v) => ({ fecha: v.revFecha, km: enCampo(v.revKm) }),
+      leer(d) { const km = kmLeidos(d.km); return Number.isNaN(km) ? MAL_KM : { revFecha: d.fecha || null, revKm: km || null }; },
+    },
+    revHecha: {
+      lista: 'revisiones', borrar: '¿Borrar esta revisión del histórico?', hecho: 'Revisión guardada en el histórico',
+      titulo: (r) => (r ? 'Editar revisión' : 'Revisión hecha'),
+      campos: (r) => dos(campoFecha('fecha', 'Cuándo se hizo'), campoNumero('km', 'Kilómetros (opcional)', '84.500')) + campoTexto('trabajo', 'Qué se hizo', 'Aceite, filtros y pastillas de freno', 300) + campoNumero('coste', 'Lo que costó (€, opcional)', '185,40') + (r ? '' : dos(campoFecha('proxima', 'Próxima (opcional)'), campoNumero('proximaKm', 'O a los (km)', '99.500'))),
+      valores: (v, r) => (r ? { ...r, km: enCampo(r.km), coste: enCampo(r.coste) } : { fecha: iso(HOY) }),
+      leer(d, v, r, tachada) {
+        const km = kmLeidos(d.km), coste = numeroODefecto(d.coste), proximaKm = kmLeidos(d.proximaKm), error = errorHecha(d, 'revisión');
+        if (error) return error;
+        if (Number.isNaN(km) || Number.isNaN(proximaKm)) return MAL_KM;
+        if (Number.isNaN(coste)) return 'Pon lo que costó en número, por ejemplo 185,40.';
+        if (!d.trabajo) return 'Escribe qué se hizo.';
+        const cambio = { revisiones: conRegistro(v.revisiones, r, { fecha: d.fecha, km, trabajo: d.trabajo, coste }), ...subirKm(v, km, d.fecha) };
+        if (r) return cambio;
+        const kmEntonces = km ?? (d.fecha === iso(HOY) ? v.km : null);
+        const ya = tachada || cumplida(d.fecha, v.revFecha) || !!(v.revKm && kmEntonces && kmEntonces >= v.revKm - 2 * AVISO_KM);
+        return { ...cambio, revFecha: d.proxima || (ya || proximaKm ? null : v.revFecha || null), revKm: proximaKm || (ya || d.proxima ? null : v.revKm || null) };
+      },
+    },
+  };
+  let garajeAbierto = null; // { clase, id, registro, tachada }: «tachada» si se ha marcado como hecha en «Lo que vence»
+  function abrirGaraje(clase, id, registro = null, tachada = false) {
+    if (clase === 'datos') { abrirVehiculo(id); return; }
+    const c = CLASES[clase], v = vehiculo(id), r = registro ? (v[c.lista] || []).find((x) => x.id === registro) : null;
+    garajeAbierto = { clase, id, registro: r ? r.id : null, tachada };
+    $('#garaje-titulo').textContent = c.titulo(r, v);
+    $('#garaje-de').textContent = v.nombre;
+    $('#garaje-campos').innerHTML = c.campos(r, v);
+    $('#garaje-error').textContent = '';
+    $('#garaje-borrar').hidden = !(r || clase === 'seguro' && v.seguro);
+    $('#garaje-borrar').textContent = clase === 'seguro' ? 'Quitar' : 'Borrar';
+    Object.entries(c.valores(v, r)).forEach(([k, x]) => { const el = $('#form-garaje').elements[k]; if (el) el.value = x ?? ''; });
+    abrirVentana($('#modal-garaje'), clase !== 'km');
+  }
+  function prepararGaraje() {
+    const m = $('#modal-garaje'), form = $('#form-garaje');
+    $('#ficha-cerrar').innerHTML = ico('cerrar');
+    $('#ficha-cerrar').addEventListener('click', () => $('#modal-ficha').close());
+    $('#ficha-cuerpo').addEventListener('click', (ev) => { const b = ev.target.closest('[data-abrir]'); if (b) abrirGaraje(b.dataset.abrir, fichaAbierta, b.dataset.registro || null); });
+    $('#garaje-cancelar').addEventListener('click', () => m.close());
+    form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const { clase, id, registro, tachada } = garajeAbierto, c = CLASES[clase], v = vehiculo(id);
+      const d = Object.fromEntries([...new FormData(form)].map(([k, x]) => [k, String(x).trim()]));
+      const cambio = c.leer(d, v, registro ? v[c.lista].find((x) => x.id === registro) : null, tachada);
+      if (typeof cambio === 'string') { $('#garaje-error').textContent = cambio; return; }
+      GARAJE.editar(id, cambio);
+      m.close(); garajeCambia(); avisar(c.hecho);
+    });
+    $('#garaje-borrar').addEventListener('click', async () => {
+      const { clase, id, registro } = garajeAbierto, c = CLASES[clase], v = vehiculo(id);
+      if (!await confirmar(c.borrar, 'No se puede deshacer.', clase === 'seguro' ? 'Quitar' : 'Borrar')) return;
+      GARAJE.editar(id, clase === 'seguro' ? { seguro: null } : { [c.lista]: v[c.lista].filter((x) => x.id !== registro) });
+      m.close(); garajeCambia(); avisar(clase === 'seguro' ? 'Seguro quitado' : 'Borrado del histórico');
+    });
+  }
+
   // ── Suscripciones ────────────────────────────────────────────────────
-  const MESES_DE = { mes: 1, trimestre: 3, 'año': 12 };
+  const MESES_DE = { mes: 1, trimestre: 3, semestre: 6, 'año': 12 };
   const alMesDe = (x) => x.precio / (MESES_DE[x.cada] || 1);
   // El siguiente cobro desde hoy: si la fecha guardada ya pasó, avanza de periodo en periodo
   const proximoCobro = (x) => {
@@ -1647,7 +1875,7 @@
   // ── Arranque ─────────────────────────────────────────────────────────
   let TIEMPO = params.get('tiempo') === 'ejemplo' ? TIEMPO_EJEMPLO : null;
   function pintarTodo() {
-    pintarLateral(); pintarHoy(TIEMPO); pintarCalendario(); pintarVence(); pintarDinero(); pintarSuscripciones();
+    pintarLateral(); pintarHoy(TIEMPO); pintarCalendario(); pintarVence(); pintarDinero(); pintarGaraje(); pintarSuscripciones();
     pintarHabitos(); pintarSalud(); pintarObjetivos(); pintarGente(); pintarAhorro(); pintarDatos(); pintarNota();
   }
   pintarTodo();
@@ -1661,11 +1889,12 @@
   prepararHabito();
   prepararPersona();
   prepararVence();
+  prepararGaraje();
   prepararTipos();
   prepararPersonalizar();
   if (P.misDatos || SIN_EJEMPLOS) $('#restablecer').textContent = 'Borrar lo que he marcado y apuntado';
   $('#restablecer').addEventListener('click', async () => {
-    if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en vencimientos, hábitos, cumpleaños, objetivos, huchas y suscripciones. Tus ajustes y la personalización se conservan. No se puede deshacer.', 'Borrar todo')) return;
+    if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en vencimientos, hábitos, cumpleaños, objetivos, huchas y suscripciones, y tu garaje. Tus ajustes y la personalización se conservan. No se puede deshacer.', 'Borrar todo')) return;
     almacen.borrarTodo(); location.reload();
   });
   // Si la dirección apunta a una sección apagada, va a la primera encendida
