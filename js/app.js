@@ -234,6 +234,7 @@
     borrar.addEventListener('click', async () => {
       const x = lista.todos().find((y) => y.id === abierto);
       if (!x || !await confirmar(v.borrar, `Se borrará «${x.nombre}». No se puede deshacer.`, 'Borrar')) return;
+      if (v.alBorrar) v.alBorrar(x);
       lista.borrar(x.id); m.close(); v.pintar(); avisar(v.borrado);
     });
     return (id = null) => {
@@ -244,6 +245,7 @@
       borrar.hidden = !x;
       const datos = x ? v.alAbrir(x) : { color: Object.keys(COLORES)[lista.todos().length % Object.keys(COLORES).length], ...v.alNacer() };
       [...form.elements].forEach((c) => { if (!c.name) return; if (c.type === 'radio') c.checked = c.value === datos.color; else if (datos[c.name] !== undefined && datos[c.name] !== null) c.value = datos[c.name]; });
+      if (v.alMostrar) v.alMostrar();
       abrirVentana(m, !!x);
     };
   }
@@ -1647,9 +1649,13 @@
     return Math.max(0, Math.min(1, (HOY - a) / (b - a)));
   };
   const cantidad = (n, unidad) => (unidad === '€' ? eur(n, !Number.isInteger(n)) : `${cifra(n)}${unidad ? ' ' + unidad : ''}`);
+  // Un objetivo de ahorro puede ir unido a una hucha: lo que llevas es siempre lo que hay en ella, y se apunta solo allí.
+  // Si la hucha no está, se queda con la última cantidad guardada en el objetivo.
+  const huchaDe = (o) => (o.hucha && HUCHAS.todos().find((h) => h.id === o.hucha)) || null;
+  const conSuHucha = (o) => { const h = huchaDe(o); return h ? { ...o, hecho: h.tengo, unidad: '€', deHucha: h.nombre } : o; };
   function pintarObjetivos() {
     const el = $('#objetivos');
-    const lista = OBJETIVOS.todos().map((o) => { const f = fechasObjetivo(o); return { ...o, ...f, ritmo: ritmoObjetivo(f) }; });
+    const lista = OBJETIVOS.todos().map(conSuHucha).map((o) => { const f = fechasObjetivo(o); return { ...o, ...f, ritmo: ritmoObjetivo(f) }; });
     const boton = `<button class="boton boton-fuerte" data-nuevo>${ico('mas')}Objetivo</button>`;
     const delAnio = lista.every((o) => o.hasta === `${HOY.getFullYear()}-12-31`);
     el.innerHTML = cabecera('objetivos', 'Objetivos', `<div class="t-acciones">${lista.some((o) => o.ritmo !== null) ? chip('<i class="marca-ritmo"></i>dónde deberías ir hoy') : ''}${boton}</div>`, delAnio ? ` ${HOY.getFullYear()}` : '') +
@@ -1669,27 +1675,51 @@
         return `<li style="--i:${i};--c:${colorVar(o.color)}"><div>
           <div class="obj-cab"><b>${esc(o.nombre)}</b><strong>${esc(cantidad(o.hecho, o.unidad))}</strong></div>
           <div class="obj-barra"><span style="--p:${Math.max(0, Math.min(1, o.hecho / o.meta))}"></span>${o.ritmo === null ? '' : `<i style="left:${o.ritmo * 100}%"></i>`}</div>
-          <div class="obj-pie"><em class="${clase}">${texto}</em><small>${o.desde ? esc(o.desde) + ' · ' : ''}meta: ${esc(cantidad(o.meta, o.unidad))}${plazo}</small></div></div>
+          <div class="obj-pie"><em class="${clase}">${texto}</em><small>${o.deHucha ? `hucha «${esc(o.deHucha)}» · ` : ''}${o.desde ? esc(o.desde) + ' · ' : ''}meta: ${esc(cantidad(o.meta, o.unidad))}${plazo}</small></div></div>
           <button class="boton-editar" data-editar="${esc(o.id)}" aria-label="Editar el objetivo ${esc(o.nombre)}">${ico('lapiz')}</button>
         </li>`;
       }).join('')}</ul>`;
     conectarLista(el, abrirObjetivo);
   }
+  // En la ventana, la hucha solo se ofrece si el objetivo es de ahorrar: va en euros, o lo dice el nombre
+  const formObjetivo = () => $('#form-objetivo').elements;
+  function opcionesHucha(elegida) {
+    $('#objetivo-hucha').innerHTML = `<option value="">Sin vincular</option>${HUCHAS.todos().map((h) => `<option value="${esc(h.id)}">${esc(h.nombre)} · ${eur(h.tengo, !Number.isInteger(h.tengo))}</option>`).join('')}<option value="nueva">+ Crear una hucha nueva</option>`;
+    return elegida;
+  }
+  function verHucha() {
+    const f = formObjetivo(), h = HUCHAS.todos().find((x) => x.id === f.hucha.value), nueva = f.hucha.value === 'nueva';
+    $('#objetivo-ahorro').hidden = !(h || nueva || /^(€|euros?|eur)$/i.test(f.unidad.value.trim()) || /ahorr|hucha/i.test(f.nombre.value));
+    f.hecho.disabled = !!h; f.unidad.disabled = !!h || nueva;
+    if (h) f.hecho.value = cifra(h.tengo);
+    if (h || nueva) f.unidad.value = '€';
+    if (h && !f.meta.value.trim()) f.meta.value = cifra(h.meta);
+    $('#objetivo-hucha-nota').textContent = h ? 'Lo que llevas sale de esta hucha. Para cambiarlo, edita la hucha.' : nueva ? 'Se creará una hucha con el nombre, la meta y lo que llevas de este objetivo.' : 'Si eliges una, lo que llevas saldrá solo de ella.';
+  }
+  function prepararObjetivo() {
+    $('#objetivo-hucha').addEventListener('change', verHucha);
+    ['nombre', 'unidad'].forEach((k) => formObjetivo()[k].addEventListener('input', verHucha));
+  }
   const abrirObjetivo = ventana('objetivo', OBJETIVOS, {
     nuevo: 'Nuevo objetivo', editar: 'Editar objetivo', borrar: '¿Borrar este objetivo?', guardado: 'Objetivo guardado', anadido: 'Objetivo añadido', borrado: 'Objetivo borrado',
     // El plazo que se propone: hasta fin de año, o del que viene si queda poco
-    alNacer: () => ({ inicio: iso(HOY), hasta: `${HOY.getFullYear() + (HOY.getMonth() >= 10 ? 1 : 0)}-12-31` }),
-    alAbrir: (o) => ({ ...o, ...fechasObjetivo(o), hecho: cifra(o.hecho), meta: cifra(o.meta) }),
+    alNacer: () => ({ hucha: opcionesHucha(''), inicio: iso(HOY), hasta: `${HOY.getFullYear() + (HOY.getMonth() >= 10 ? 1 : 0)}-12-31` }),
+    alAbrir: (x) => { const o = conSuHucha(x); return { ...o, ...fechasObjetivo(o), hecho: cifra(o.hecho), meta: cifra(o.meta), hucha: opcionesHucha(o.deHucha ? o.hucha : '') }; },
+    alMostrar: verHucha,
     leer(d) {
-      const hecho = d.hecho ? leerNumero(d.hecho) : 0, meta = leerNumero(d.meta);
+      const h = HUCHAS.todos().find((x) => x.id === d.hucha), deAhorro = !$('#objetivo-ahorro').hidden;
+      const hecho = h ? h.tengo : d.hecho ? leerNumero(d.hecho) : 0, meta = leerNumero(d.meta);
       if (!d.nombre) return 'Escribe qué quieres conseguir.';
       if (!(meta > 0)) return 'Pon la meta en número, por ejemplo 20.';
       if (!(hecho >= 0)) return 'Pon lo que llevas en número, por ejemplo 5.';
       if (d.hasta && !d.inicio) return 'Pon también cuándo empieza.';
       if (d.hasta && d.hasta < d.inicio) return 'La fecha final es anterior a la de inicio.';
-      return { nombre: d.nombre, hecho, meta, unidad: /^(euros?|eur)$/i.test(d.unidad) ? '€' : d.unidad, inicio: d.inicio || null, hasta: d.hasta || null, desde: d.desde };
+      let hucha = null;
+      if (h) { hucha = h.id; HUCHAS.editar(h.id, {}); } // así no se va al eliminar los datos de ejemplo
+      else if (d.hucha === 'nueva' && deAhorro) { HUCHAS.anadir({ nombre: d.nombre, tengo: hecho, meta, nota: '', color: d.color }); hucha = HUCHAS.todos().at(-1).id; }
+      return { nombre: d.nombre, hecho, meta, hucha, unidad: hucha || /^(euros?|eur)$/i.test(d.unidad) ? '€' : d.unidad, inicio: d.inicio || null, hasta: d.hasta || null, desde: d.desde };
     },
-    pintar: () => pintarObjetivos(),
+    pintar: () => { pintarObjetivos(); pintarAhorro(); },
   });
 
   // ── Gente que importa: cumpleaños ────────────────────────────────────
@@ -1771,7 +1801,7 @@
       `<ul class="huchas">${lista.map((a, i) => {
         const p = a.tengo / a.meta;
         return `<li style="--i:${i};--c:${colorVar(a.color)}">${G.anillo(Math.min(1, p), { tam: 58, grosor: 6, color: colorVar(a.color), centro: `<text x="29" y="33" text-anchor="middle" class="anillo-texto">${Math.floor(p * 100)}%</text>` })}
-          <div><b>${esc(a.nombre)}</b><span>${eur(a.tengo, !Number.isInteger(a.tengo))} de ${eur(a.meta, !Number.isInteger(a.meta))}</span><small>${esc(a.nota)}</small></div>
+          <div><b>${esc(a.nombre)}</b><span>${eur(a.tengo, !Number.isInteger(a.tengo))} de ${eur(a.meta, !Number.isInteger(a.meta))}</span><small>${esc([a.nota, ...OBJETIVOS.todos().filter((o) => o.hucha === a.id).map((o) => `objetivo «${o.nombre}»`)].filter(Boolean).join(' · '))}</small></div>
           <button class="boton-editar" data-editar="${esc(a.id)}" aria-label="Editar la hucha ${esc(a.nombre)}">${ico('lapiz')}</button></li>`;
       }).join('')}</ul>`;
     conectarLista(el, abrirHucha);
@@ -1787,7 +1817,9 @@
       if (!(meta > 0)) return 'Pon a cuánto quieres llegar, por ejemplo 4.000.';
       return { nombre: d.nombre, tengo, meta, nota: d.nota };
     },
-    pintar: () => pintarAhorro(),
+    // Sus objetivos se quedan con lo que había
+    alBorrar: (h) => OBJETIVOS.todos().filter((o) => o.hucha === h.id).forEach((o) => OBJETIVOS.editar(o.id, { hucha: null, hecho: h.tengo, unidad: '€' })),
+    pintar: () => { pintarAhorro(); pintarObjetivos(); },
   });
 
   // ── Lo que dicen tus datos ───────────────────────────────────────────
@@ -1890,6 +1922,7 @@
   prepararPersona();
   prepararVence();
   prepararGaraje();
+  prepararObjetivo();
   prepararTipos();
   prepararPersonalizar();
   if (P.misDatos || SIN_EJEMPLOS) $('#restablecer').textContent = 'Borrar lo que he marcado y apuntado';
