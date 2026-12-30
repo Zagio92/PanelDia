@@ -17,10 +17,14 @@
   const HOY = new Date(AHORA); HOY.setHours(0, 0, 0, 0);
 
   // ── Guardar en el navegador ──────────────────────────────────────────
+  const NUBE = window.SYNC;
+  let abrirNube = () => {}; // al abrir Ajustes
+  let hayCambios = () => {}; // avisa a la sincronización, si está encendida (prepararNube)
   const almacen = {
     leer(k, def) { try { const v = localStorage.getItem('panel2:' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } },
-    guardar(k, v) { try { localStorage.setItem('panel2:' + k, JSON.stringify(v)); } catch (e) {} },
-    borrar(k) { try { localStorage.removeItem('panel2:' + k); } catch (e) {} },
+    // Si la sincronización acaba de cambiar los datos y el panel se está recargando, lo que hay en pantalla ya es viejo: no se guarda
+    guardar(k, v) { if (NUBE.cerrado()) return; try { localStorage.setItem('panel2:' + k, JSON.stringify(v)); } catch (e) {} hayCambios(); },
+    borrar(k) { if (NUBE.cerrado()) return; try { localStorage.removeItem('panel2:' + k); } catch (e) {} hayCambios(); },
     // Borra lo marcado y apuntado. Los ajustes y la personalización se conservan.
     borrarTodo() { const conservar = ['ajustes', 'secciones', 'nombres', 'orden', 'sinEjemplos', 'tema', 'google', 'calElegidos', 'tiposVence'].map((k) => 'panel2:' + k); try { Object.keys(localStorage).filter((k) => k.startsWith('panel2:') && !conservar.includes(k)).forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
   };
@@ -1072,7 +1076,7 @@
       const f = new FormData(ev.target);
       const importe = parseFloat(String(f.get('importe')).replace(/\./g, '').replace(',', '.'));
       if (!(importe > 0)) { avisar('Pon un importe, por ejemplo 24,90'); return; }
-      estado.gastos.push({ id: 'n' + Date.now(), fecha: iso(HOY), concepto: String(f.get('concepto')).trim() || 'Gasto', importe, categoria: f.get('categoria') });
+      estado.gastos.push({ id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fecha: iso(HOY), concepto: String(f.get('concepto')).trim() || 'Gasto', importe, categoria: f.get('categoria') });
       almacen.guardar('gastos', estado.gastos);
       m.close();
       pintarDinero(); pintarDatos();
@@ -1100,6 +1104,7 @@
     const abrir = (aSecciones) => {
       limpiar();
       pintarGoogle(); window.GOOGLE_CAL.preparar().catch(() => {});
+      abrirNube();
       elegida = actual();
       $('#interruptores').innerHTML = seccionesOrdenadas().map(([id, txt, ic]) => `<label class="interruptor"><span>${ico(ic)}${esc(txt)}</span><input type="checkbox" role="switch" data-interruptor="${id}" ${activa(id) ? 'checked' : ''}></label>`).join('');
       form.elements.nombre.value = P.persona.nombre;
@@ -1202,6 +1207,7 @@
     if (LIBRES.includes(clave) || FECHAS.includes(clave)) return false;
     return Array.isArray(v) ? v.every((x) => datoSano(x)) : Object.entries(v).every(([k, x]) => !/[<>"]/.test(k) && datoSano(x, k));
   }
+  const valeGuardar = (k, v) => Object.hasOwn(COPIA, k) && COPIA[k](v) && (k === 'nota' || k === 'nombres' || datoSano(v));
   function crearCopia() {
     const datos = {};
     Object.keys(COPIA).forEach((k) => { const v = almacen.leer(k, null); if (v !== null) datos[k] = v; });
@@ -1214,7 +1220,7 @@
     if (!esObjeto(c) || c.tipo !== 'copia-panel-de-vida' || !esObjeto(c.datos)) return 'Ese archivo no es una copia de este panel. No se ha cambiado nada.';
     if (c.formato !== 1) return 'Esa copia es de una versión más nueva. Actualiza este panel y prueba otra vez.';
     const datos = Object.fromEntries(Object.entries(c.datos).filter(([k, v]) => Object.hasOwn(COPIA, k) && v !== null));
-    if (!Object.entries(datos).every(([k, v]) => COPIA[k](v) && (k === 'nota' || k === 'nombres' || datoSano(v)))) return 'El archivo está dañado. No se ha cambiado nada.';
+    if (!Object.entries(datos).every(([k, v]) => valeGuardar(k, v))) return 'El archivo está dañado. No se ha cambiado nada.';
     return { fecha: /^\d{4}-\d{2}-\d{2}$/.test(c.fecha) ? c.fecha : null, datos };
   }
   // Sustituye lo guardado por lo de la copia. Si algo falla (por ejemplo, no cabe), lo deja como estaba.
@@ -1248,12 +1254,185 @@
       const c = f.size > 2e7 ? 'Ese archivo es demasiado grande para ser una copia de este panel.' : leerCopia(await f.text().catch(() => ''));
       if (typeof c === 'string') { decir(c, true); return; }
       const dia = c.fecha ? ` del ${fechaCorta(desdeIso(c.fecha))} de ${c.fecha.slice(0, 4)}` : '';
-      if (!await confirmar('¿Restaurar esta copia?', `Lo que hay ahora en este dispositivo se cambiará por la copia${dia}. No se puede deshacer.`, 'Restaurar')) return;
+      if (!await confirmar('¿Restaurar esta copia?', `Lo que hay ahora en este dispositivo se cambiará por la copia${dia}.${NUBE.activo() ? ' También cambiará en tus otros dispositivos.' : ''} No se puede deshacer.`, 'Restaurar')) return;
       if (!ponerCopia(c.datos)) { decir('No se ha podido guardar la copia en este navegador. Todo sigue como estaba.', true); return; }
       try { sessionStorage.setItem('panel2:restaurada', '1'); } catch (e) {}
       location.reload();
     });
     try { if (sessionStorage.getItem('panel2:restaurada')) { sessionStorage.removeItem('panel2:restaurada'); avisar('Copia restaurada', 4000); } } catch (e) {}
+  }
+
+  // ── Sincronizar dispositivos ─────────────────────────────────────────
+  // La parte que cifra, compara y envía está en js/sync.js. Aquí, lo que se ve.
+  const FALLOS_NUBE = {
+    'sin-conexion': 'Sin conexión. Lo que apuntes se enviará cuando vuelva.',
+    'sin-sesion': 'Hay que volver a entrar con Google.',
+    servidor: 'La base de datos no responde. Lo intentaré de nuevo.',
+    lleno: 'No cabe más en la nube. Lo nuevo se queda solo en este dispositivo.',
+    'sin-sitio': 'Este navegador no tiene sitio para guardar lo que llega.',
+    'datos-danados': 'Hay datos que no se entienden y no los he tocado. Haz una copia de seguridad y pide ayuda.',
+    'clave-mala': 'Esa clave no abre tus datos. Revisa que esté bien copiada.',
+    'clave-corta': 'La clave tiene 26 letras y números. Revisa que esté entera.',
+    'ya-hay-clave': 'Otro dispositivo acaba de crear la clave. Escríbela aquí.',
+    'no-hay-clave': 'Ya no hay datos en la nube. Empieza de nuevo.',
+    'no-entro': 'No se ha terminado de entrar con Google. No ha cambiado nada.',
+  };
+  const NOMBRES_DATO = { ajustes: 'Tu nombre y tu ciudad', sinEjemplos: 'Datos de ejemplo', nota: 'La nota', orden: 'Orden de las secciones', secciones: 'Sección encendida', nombres: 'Nombre de sección', calElegidos: 'Calendario que se ve', vence: 'Marcado en «Lo que vence»', tiposVence: 'Tipo de vencimiento', venceLista: 'Vencimiento', habitosLista: 'Hábito', personas: 'Cumpleaños', objetivosLista: 'Objetivo', huchasLista: 'Hucha', suscripcionesLista: 'Suscripción', garaje: 'Garaje', gastos: 'Gasto', habitos: 'Días de un hábito' };
+  const NOMBRES_CAMPO = { que: 'Qué', nombre: 'Nombre', fecha: 'Fecha', importe: 'Importe', concepto: 'Concepto', categoria: 'Categoría', precio: 'Precio', cobro: 'Próximo cobro', tengo: 'Ahorrado', hecho: 'Llevas', meta: 'Meta', nota: 'Nota', detalle: 'Detalle', tipo: 'Tipo', cumple: 'Cumpleaños', ciudad: 'Ciudad', color: 'Color', icono: 'Icono', km: 'Kilómetros', itv: 'ITV', matricula: 'Matrícula', hasta: 'Plazo', dias: 'Días', lat: '', lon: '', id: '' };
+  function contarDato(v, otro) {
+    if (v === undefined) return 'Borrado';
+    if (typeof v === 'boolean') return v ? 'Sí' : 'No';
+    if (typeof v !== 'object') return String(v) || '(vacío)';
+    if (Array.isArray(v)) return v.map((id) => (SECCIONES.find((x) => x[0] === id) || [0, id])[1]).join(', ');
+    const valor = (x) => (x === undefined || x === null || x === '' ? '(vacío)' : /^\d{4}-\d{2}-\d{2}$/.test(x) ? `${fechaCorta(desdeIso(x))} de ${x.slice(0, 4)}` : typeof x === 'number' ? nf2.format(x).replace(/,00$/, '') : Array.isArray(x) ? `${x.length} apuntes` : typeof x === 'object' ? Object.values(x).filter((y) => typeof y !== 'object').join(', ') : String(x));
+    const campos = [...new Set([...Object.keys(v), ...Object.keys(otro && typeof otro === 'object' ? otro : {})])].filter((k) => NOMBRES_CAMPO[k] !== '' && !(otro && typeof otro === 'object' && NUBE.igual(v[k], otro[k])));
+    return campos.map((k) => (/^\d{4}-\d{2}-\d{2}$/.test(k) ? `${fechaCorta(desdeIso(k))}: ${v[k] === 1 ? 'hecho' : v[k] === 0 ? 'sin hacer' : 'sin marcar'}` : `${NOMBRES_CAMPO[k] || k}: ${valor(v[k])}`)).join('\n');
+  }
+  function tituloDato({ id, mio, suyo }) {
+    const [clave, ...resto] = id.split('/'), x = mio && typeof mio === 'object' ? mio : suyo && typeof suyo === 'object' ? suyo : {};
+    const base = clave === 'habitos' ? (HABITOS.todos().find((h) => h.id === resto.slice(0, -1).join('/')) || {}).nombre : clave === 'secciones' || clave === 'nombres' ? (SECCIONES.find((s) => s[0] === resto[0]) || [])[1] : '';
+    const nombre = base || x.que || (clave !== 'ajustes' && x.nombre) || x.concepto || '';
+    return NOMBRES_DATO[clave] + (nombre ? `: ${nombre}` : '');
+  }
+  function prepararNube() {
+    const caja = $('#nube-seccion'), cuerpo = $('#nube-cuerpo'), linea = $('#nube-linea');
+    if (!NUBE.disponible()) return;
+    caja.hidden = false;
+    $('#ajustes-donde').textContent = 'Todo se guarda en este navegador y, si activas la sincronización, también cifrado en la nube.';
+    let mal = '', nueva = '', enNube = null, verClave = false, ocupado = false, ultimaTecla = 0;
+    ['input', 'keydown'].forEach((t) => document.addEventListener(t, () => { ultimaTecla = Date.now(); }, true));
+    // El panel se recarga para enseñar lo que llega: solo si no estás escribiendo ni tienes una ventana abierta
+    const puedoCambiar = () => !$('dialog[open]') && $('#personalizar').hidden && Date.now() - ultimaTecla > 2000 && (document.hidden || !document.activeElement.matches('input, textarea, select'));
+    NUBE.preparar({ puedoCambiar, validar: valeGuardar, recargar: () => { try { sessionStorage.setItem('panel2sync:llegado', '1'); } catch (e) {} location.reload(); } });
+    try { if (sessionStorage.getItem('panel2sync:llegado')) { sessionStorage.removeItem('panel2sync:llegado'); avisar('Al día con tus otros dispositivos'); } } catch (e) {}
+
+    const frase = () => {
+      const s = NUBE.situacion(), n = NUBE.cuantos(), k = NUBE.conflictos().length;
+      const faltan = n ? ` ${n === 1 ? 'Hay 1 cambio pendiente' : `Hay ${num(n)} cambios pendientes`}.` : '';
+      if (k) return [`${k === 1 ? 'Hay 1 dato distinto' : `Hay ${k} datos distintos`} en tus dispositivos: elige`, 'mal'];
+      if (s.estado === 'fallo') return [(FALLOS_NUBE[s.motivo] || FALLOS_NUBE.servidor) + faltan, s.motivo === 'sin-conexion' ? 'espera' : 'mal'];
+      if (s.estado === 'esperando') return ['Hay novedades: las verás cuando termines de escribir.', 'espera'];
+      if (n || s.estado !== 'bien') return [n ? faltan.trim() : 'Sincronizando…', 'espera'];
+      return ['Sincronizado', 'bien'];
+    };
+    function pintarLinea() {
+      linea.hidden = !NUBE.activo();
+      if (linea.hidden) return;
+      let f; try { f = frase(); } catch (e) { f = [FALLOS_NUBE['datos-danados'], 'mal']; }
+      linea.className = 'nube-linea ' + f[1]; linea.textContent = f[0];
+      const t = $('#nube-frase'); if (t) { t.textContent = f[0]; t.className = 'ajustes-nota ' + f[1]; }
+    }
+    const nota = (t) => `<p class="ajustes-nota">${t}</p>`;
+    const boton = (que, txt, clase = 'suave') => `<button type="button" class="boton boton-${clase}" data-nube="${que}" ${ocupado ? 'disabled' : ''}>${txt}</button>`;
+    const botones = (...b) => `<div class="copia-botones">${b.join('')}</div>`;
+    const quien = () => `Has entrado como <strong>${esc(NUBE.sesion().correo)}</strong>.`;
+    function pintar() {
+      let h;
+      if (!NUBE.sesion()) h = nota('Lo que apuntes en un dispositivo aparecerá en los demás. Es opcional. Tus datos se cifran aquí antes de salir y nadie más puede leerlos.') + botones(boton('entrar', 'Entrar con Google', 'fuerte'));
+      else if (!NUBE.clave() && enNube === null) h = nota('Mirando si ya tienes datos en la nube…') + botones(boton('mirar', 'Probar otra vez'), boton('salir', 'Salir'));
+      else if (!NUBE.clave() && !enNube) {
+        nueva = nueva || NUBE.crearClave();
+        h = nota(`${quien()} Esta es tu <strong>clave de sincronización</strong>. Te la pediré una vez en cada dispositivo nuevo. Guárdala en tu gestor de contraseñas o en papel: <strong>nadie puede recuperarla por ti</strong>.`)
+          + `<output class="nube-clave">${NUBE.enseñarClave(nueva)}</output>` + botones(boton('copiar', 'Copiar la clave'), boton('salir', 'Salir'))
+          + `<label class="interruptor nube-guardada"><span>La he guardado en un sitio seguro</span><input type="checkbox" role="switch" id="nube-guardada"></label>`
+          + botones(boton('estrenar', 'Empezar a sincronizar', 'fuerte'));
+      } else if (!NUBE.clave()) h = nota(`${quien()} Escribe tu clave de sincronización. La puedes ver en otro dispositivo ya conectado: Ajustes → Ver mi clave.`)
+          + `<form id="nube-form"><input id="nube-escrita" aria-label="Clave de sincronización" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="60" placeholder="XXXXX-XXXXX-…"></form>`
+          + botones(boton('unir', 'Unir este dispositivo', 'fuerte'), boton('salir', 'Salir')) + `<button type="button" class="enlace" data-nube="perdida">He perdido la clave</button>`;
+      else {
+        const s = NUBE.situacion();
+        h = `<p class="ajustes-nota" id="nube-frase" role="status"></p>` + nota(quien())
+          + NUBE.conflictos().map((c, i) => `<div class="nube-conflicto" data-i="${i}"><strong>${esc(tituloDato(c))}</strong><p>Ha cambiado en dos dispositivos. ¿Con cuál te quedas?</p>
+            <div class="nube-dos"><div><small>En este</small><pre>${esc(contarDato(c.mio, c.suyo))}</pre>${boton('mio', 'Dejar este')}</div><div><small>En el otro</small><pre>${esc(contarDato(c.suyo, c.mio))}</pre>${boton('suyo', 'Dejar el otro')}</div></div>
+            ${c.id === 'nota' && c.mio && c.suyo ? botones(boton('juntar', 'Guardar las dos notas juntas')) : ''}</div>`).join('')
+          + (verClave ? `<output class="nube-clave">${NUBE.enseñarClave(NUBE.clave())}</output>` : '')
+          + botones(s.motivo === 'sin-sesion' ? boton('entrar', 'Entrar con Google', 'fuerte') : boton('ahora', 'Sincronizar ahora'), boton('ver', verClave ? 'Ocultar mi clave' : 'Ver mi clave'))
+          + `<div class="nube-pie"><button type="button" class="enlace" data-nube="dejar">Dejar de sincronizar aquí</button><button type="button" class="enlace" data-nube="borrar">Borrar todo de la nube</button></div>`;
+      }
+      cuerpo.innerHTML = h + `<p class="modal-error" role="alert">${esc(mal)}</p>`;
+      pintarLinea();
+    }
+    const mirar = async () => { enNube = null; pintar(); enNube = !!await NUBE.comprobador(); };
+    const alNube = (texto, si) => confirmar('¿Borrar todo de la nube?', texto, si);
+    const ACCIONES = {
+      entrar: () => NUBE.entrar(),
+      mirar,
+      copiar: async () => { try { await navigator.clipboard.writeText(NUBE.enseñarClave(nueva)); avisar('Clave copiada'); } catch (e) { mal = 'No he podido copiarla. Apúntala a mano.'; } },
+      estrenar: async () => {
+        if (!$('#nube-guardada').checked) { mal = 'Guarda la clave y marca la casilla.'; return; }
+        try { await NUBE.estrenarClave(nueva); } catch (e) { if (e.motivo === 'ya-hay-clave') enNube = true; throw e; }
+        nueva = ''; NUBE.sincronizar(true);
+      },
+      unir: async () => {
+        const escrita = $('#nube-escrita').value;
+        const clave = await NUBE.probarClave(escrita);
+        if (NUBE.hayAqui() && await NUBE.hayEnNube() && !await confirmar('¿Qué hago con lo de este dispositivo?', 'Aquí ya hay cosas apuntadas y en la nube también. Puedo juntarlo todo, y si algo no coincide te preguntaré. Si cancelas, me quedo solo con lo de la nube y lo de aquí se borra.', 'Juntarlo todo')) {
+          if (!await confirmar('¿Borrar lo de este dispositivo?', 'Se cambiará por lo que tienes en la nube. No se puede deshacer.', 'Usar lo de la nube')) return;
+          NUBE.usarClave(clave); NUBE.vaciarAqui(); location.reload(); return;
+        }
+        NUBE.usarClave(clave); NUBE.sincronizar(true);
+      },
+      perdida: async () => {
+        if (!await alNube('Sin la clave no se puede leer lo que hay en la nube, ni yo ni nadie. Si la ves en otro dispositivo conectado, cancela y úsala. Si no, borro lo de la nube y empiezas con una clave nueva. Lo de tus dispositivos no se borra.', 'Borrar y empezar')) return;
+        await NUBE.borrarNube(); enNube = null; avisar('Borrado. Entra otra vez con Google.');
+      },
+      ahora: () => NUBE.sincronizar(true),
+      ver: () => { verClave = !verClave; },
+      salir: () => { NUBE.salir(); enNube = null; nueva = ''; },
+      dejar: async () => {
+        const n = NUBE.cuantos();
+        if (!await confirmar('¿Dejar de sincronizar aquí?', `Tus datos se quedan en este dispositivo y en la nube, pero dejarán de ir a la par.${n ? ' Hay cambios sin enviar: no llegarán a los demás.' : ''} Para volver necesitarás tu clave.`, 'Dejar de sincronizar')) return;
+        ACCIONES.salir();
+      },
+      borrar: async () => {
+        if (!await alNube('Se borran tu cuenta de sincronización y todo lo guardado en la nube. Cada dispositivo conserva lo que tiene, pero dejarán de ir a la par. No se puede deshacer.', 'Borrar todo')) return;
+        await NUBE.borrarNube(); enNube = null; avisar('Borrado de la nube');
+      },
+    };
+    const hacer = async (que, el) => {
+      if (ocupado) return;
+      mal = '';
+      const caso = el && el.closest('.nube-conflicto');
+      if (caso) {
+        const c = NUBE.conflictos()[caso.dataset.i];
+        if (c) NUBE.resolver(c.id, que === 'mio' ? c.mio : que === 'suyo' ? c.suyo : `${c.mio}\n\n${c.suyo}`);
+        pintar(); NUBE.sincronizar(true); return;
+      }
+      ocupado = true; $$('[data-nube]', cuerpo).forEach((b) => { b.disabled = true; });
+      try { await ACCIONES[que](); } catch (e) { mal = FALLOS_NUBE[e.motivo] || FALLOS_NUBE.servidor; if (!e.motivo) console.error(e); }
+      ocupado = false; pintar();
+    };
+    cuerpo.addEventListener('click', (ev) => { const b = ev.target.closest('[data-nube]'); if (b) hacer(b.dataset.nube, b); });
+    cuerpo.addEventListener('submit', (ev) => { ev.preventDefault(); hacer('unir'); });
+    const abrirAqui = () => { $('#abrir-ajustes').click(); $('#nube-titulo').scrollIntoView({ block: 'start' }); };
+    linea.addEventListener('click', () => { pintar(); abrirAqui(); });
+    let antes = '';
+    NUBE.alCambiar((s) => {
+      const ahora = s.estado + (s.motivo || '') + NUBE.conflictos().length;
+      if (ahora !== antes && !ocupado && !$('#nube-escrita')) pintar(); else pintarLinea();
+      antes = ahora;
+    });
+
+    // Cuándo se sincroniza: al abrir, al cambiar algo, al volver al panel, al recuperar la conexión y cada 15 segundos si se está viendo
+    let reloj, ultima = 0;
+    const ya = () => { clearTimeout(reloj); ultima = Date.now(); return NUBE.sincronizar(); };
+    hayCambios = () => { if (!NUBE.activo()) return; pintarLinea(); clearTimeout(reloj); reloj = setTimeout(ya, 1200); };
+    document.addEventListener('visibilitychange', ya);
+    window.addEventListener('online', ya);
+    setInterval(() => {
+      const s = NUBE.situacion(), espera = s.estado === 'esperando' ? 3e3 : s.estado === 'fallo' && s.motivo !== 'sin-conexion' ? 6e4 : 15e3;
+      if (!document.hidden && Date.now() - ultima >= espera) ya();
+    }, 3e3);
+    // Si otra pestaña cambia los datos, lo que hay en esta ya es viejo: se recarga antes de que lo guarde encima
+    window.addEventListener('storage', (ev) => {
+      if (!NUBE.activo() || !ev.key || !NUBE.CLAVES.includes(ev.key.replace(/^panel2:/, ''))) return;
+      const espera = setInterval(() => { if (puedoCambiar()) { clearInterval(espera); location.reload(); } }, 300);
+    });
+    ACCIONES.volver = async () => { await NUBE.terminarEntrada(); if (NUBE.activo()) NUBE.sincronizar(true); else await mirar(); };
+    pintar();
+    // Los botones de Ajustes se preparan después: al volver de Google se espera a que estén
+    if (NUBE.vuelve) setTimeout(() => { abrirAqui(); hacer('volver'); }); else if (NUBE.activo()) ya();
+    abrirNube = () => { if (ocupado || NUBE.vuelve && !NUBE.sesion()) return; if (NUBE.sesion() && !NUBE.clave() && enNube === null) hacer('mirar'); else pintar(); };
   }
 
   // ── Google Calendar ──────────────────────────────────────────────────
@@ -2036,6 +2215,7 @@
   prepararTema();
   prepararTeclado();
   prepararCopia();
+  prepararNube();
   prepararModal();
   prepararAjustes();
   prepararGoogle();
@@ -2053,7 +2233,7 @@
   prepararPersonalizar();
   if (P.misDatos || SIN_EJEMPLOS) $('#restablecer').textContent = 'Borrar lo que he marcado y apuntado';
   $('#restablecer').addEventListener('click', async () => {
-    if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en vencimientos, hábitos, cumpleaños, objetivos, huchas y suscripciones, y tu garaje. Tus ajustes y la personalización se conservan. No se puede deshacer.', 'Borrar todo')) return;
+    if (!await confirmar('¿Empezar de cero?', 'Se borrará lo que has marcado, los gastos y la nota que has añadido, y tus cambios en vencimientos, hábitos, cumpleaños, objetivos, huchas y suscripciones, y tu garaje. Tus ajustes y la personalización se conservan.' + (NUBE.activo() ? ' También se borrará en tus otros dispositivos.' : '') + ' No se puede deshacer.', 'Borrar todo')) return;
     almacen.borrarTodo(); location.reload();
   });
   // Si la dirección apunta a una sección apagada, va a la primera encendida

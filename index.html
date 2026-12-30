@@ -33,6 +33,7 @@
   </aside>
 
   <main class="principal">
+    <button type="button" class="nube-linea" id="nube-linea" hidden></button>
     <div class="version-nueva" id="version-nueva" role="status" hidden></div>
     <section class="nada" id="nada" hidden>
       <h2>Todo apagado</h2>
@@ -76,7 +77,7 @@
     </div>
 
     <footer class="pie" id="pie">
-      <span>Hecho con Claude Code · Tus datos se quedan en tu dispositivo</span>
+      <span>Hecho con Claude Code · Tus datos son solo tuyos</span>
       <button class="boton boton-suave" id="abrir-personalizar"></button>
       <div class="pie-botones">
         <a class="enlace" href="privacidad.html">Privacidad</a>
@@ -168,6 +169,10 @@
       </form>
       <p class="modal-error" id="tipos-error" role="alert"></p>
     </section>
+    <section class="ajustes-secciones" id="nube-seccion" aria-labelledby="nube-titulo" hidden>
+      <h4 id="nube-titulo">Sincronizar mis dispositivos</h4>
+      <div id="nube-cuerpo"></div>
+    </section>
     <section class="ajustes-secciones" aria-labelledby="copia-titulo">
       <h4 id="copia-titulo">Copia de seguridad</h4>
       <p class="ajustes-nota">Guarda en un archivo lo que has apuntado y tus ajustes. Para pasarlo a otro dispositivo, lleva allí el archivo y pulsa «Restaurar copia». Google Calendar no va dentro: allí se conecta de nuevo.</p>
@@ -183,7 +188,7 @@
       <p class="ajustes-nota" id="ejemplos-texto"></p>
       <button type="button" class="boton" id="ejemplos-boton"></button>
     </section>
-    <p class="ajustes-nota ajustes-final">Todo se guarda solo en este navegador. Versión <span id="ajustes-version"></span>.</p>
+    <p class="ajustes-nota ajustes-final"><span id="ajustes-donde">Todo se guarda solo en este navegador.</span> Versión <span id="ajustes-version"></span>.</p>
   </dialog>
 
   <dialog class="modal" id="modal-habito" aria-labelledby="habito-titulo">
@@ -366,6 +371,8 @@
   <script src="datos/mis-datos.js?v=2.12.0"></script>
   <script src="datos/mi-calendario.js?v=2.12.0"></script>
   <script src="js/google.js?v=2.12.0"></script>
+  <script src="js/nube.js?v=2.12.0"></script>
+  <script src="js/sync.js?v=2.12.0"></script>
   <script src="js/graficos.js?v=2.12.0"></script>
   <script src="js/app.js?v=2.12.0"></script>
 </body>

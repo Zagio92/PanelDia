@@ -591,6 +591,25 @@ button.hab-nombre { border: 0; background: none; padding: 0; text-align: left; b
 .copia-botones { display: flex; flex-wrap: wrap; gap: 8px; }
 .copia-botones .boton { flex: 1; justify-content: center; }
 .copia-estado { margin: 10px 0 0; }
+.nube-linea { display: flex; align-items: center; gap: 7px; min-height: 32px; margin: 0 0 6px auto; padding: 0; border: 0; background: none; color: var(--texto-3); font: inherit; font-size: 12px; font-weight: 600; text-align: right; cursor: pointer; }
+.nube-linea[hidden] { display: none; }
+.nube-linea::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--verde); }
+.nube-linea.espera::before { background: var(--ambar); }
+.nube-linea.mal { color: var(--rojo); }
+.nube-linea.mal::before { background: var(--rojo); }
+#nube-cuerpo .mal { color: var(--rojo); font-weight: 600; }
+#nube-cuerpo .copia-botones { margin-bottom: 10px; }
+#nube-escrita { width: 100%; margin-bottom: 10px; text-transform: uppercase; }
+.nube-clave { display: block; margin: 0 0 10px; padding: 14px; border: 1px dashed var(--borde-2); border-radius: 12px; background: var(--tarjeta-2); font: 700 16px/1.6 ui-monospace, monospace; text-align: center; overflow-wrap: anywhere; user-select: all; }
+.modal .nube-guardada { margin-bottom: 10px; }
+.nube-pie { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.nube-conflicto { margin-bottom: 12px; padding: 12px; border: 1px solid var(--rojo); border-radius: 12px; }
+.nube-conflicto p { margin: 2px 0 10px; font-size: 12.5px; color: var(--texto-2); }
+.nube-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.nube-dos > div { display: flex; flex-direction: column; min-width: 0; }
+.nube-dos small { color: var(--texto-3); }
+.nube-dos pre { flex: 1; max-height: 160px; margin: 2px 0 8px; overflow: auto; font: inherit; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.nube-dos .boton { justify-content: center; }
 .copia-estado.mal { color: var(--rojo); font-weight: 600; }
 .interruptores { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; margin-bottom: 14px; }
 .modal .interruptor { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; margin: 0; min-height: 46px; padding: 6px 12px; border-radius: 12px; background: var(--tarjeta-2); color: var(--texto); font-size: 14px; font-weight: 600; cursor: pointer; }
